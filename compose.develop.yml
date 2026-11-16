@@ -24,6 +24,7 @@ services:
       dockerfile: Dockerfile
       target: dev
     container_name: webapp-nuki
+    restart: unless-stopped   # come back after a Docker/PC restart
     volumes:
       # The code. Not :ro, as the env file below is mounted inside it: docker creates the
       # mount point app/secrets/.env.development in the checkout (ignored by .gitignore).
