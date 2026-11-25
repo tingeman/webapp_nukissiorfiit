@@ -25,11 +25,12 @@ def logger(value, station, label=None):
     return {"value": value, "station": station, "label": label or f"{value} (x), 2026-01-01 to 2026-01-02"}
 
 
-def daily(days, mean, name="GroundTemperature", z=-0.1, unit="C", datatype="Temperature", sensor="S1"):
+def daily(days, mean, name="GroundTemperature", z=-0.1, unit="C", datatype="Temperature", sensor="S1",
+          **extra):
     t = np.array(days, dtype="datetime64[D]")
     m = np.array(mean, dtype=float)
     details = {"key": f"{sensor}__{name}", "timeseries_name": name, "relative_z": z, "unit": unit,
-               "datatype": datatype, "sensor_name": sensor}
+               "datatype": datatype, "sensor_name": sensor, **extra}
     return DailySeries(details=details, time=t, mean=m, min=m - 0.5, max=m + 0.5,
                        count=np.full(len(t), 8, dtype=np.int64))
 
@@ -39,6 +40,55 @@ def raw(times, values, name="BatteryVoltage", unit="V"):
                "datatype": "Voltage", "sensor_name": "BatteryVoltage"}
     return RawSeries(details=details, time=np.array(times, dtype="datetime64[ms]"),
                      value=np.array(values, dtype=float))
+
+
+class BoreholeChangeTest(unittest.TestCase):
+    def two(self, inst_a, inst_b, extra_b=None):
+        """Two loggers of one station, ground temperature columns with the given installations"""
+        def part(value, days, inst):
+            extra = {"installation": inst, "role": "ground_temperature"} if inst else {}
+            series = {"g": daily(days, [1.0] * len(days), **extra)}
+            if extra_b is not None and value == "b":
+                series["w"] = daily(days, [2.0] * len(days), name="AirTemperature", z=2.0,
+                                    sensor="W", installation="NUKI-SIS-M9-MAST", role="weather")
+            return logger(value, "NUKI-SIS-M9", f"{value.upper()} (1), 2026-01-01 to 2026-01-02"), series
+        return [part("a", ["2026-01-01", "2026-01-02"], inst_a),
+                part("b", ["2026-09-19", "2026-09-20"], inst_b)]
+
+    def test_installation_change_named(self):
+        """logger change with a new borehole: one marker whose label names the new installation, one joined line"""
+        joined = join.join(self.two("SIS2024-03", "SIS2026-02"))
+        self.assertEqual(joined.changes, [{"time": "2026-09-19T00:00:00", "logger": "b", "label": "B (1)",
+                                           "station": "NUKI-SIS-M9", "installation": "SIS2026-02"}])
+        self.assertEqual(len(joined.series), 1)
+        fig, _k, _ = figures.data_figure(figures.rows(joined.series), "daily", "r", changes=joined.changes)
+        labels = [a.text for a in fig.layout.annotations if a.name == "logger-change"]
+        self.assertEqual(labels, [texts.CHANGE_LABEL_INSTALLATION.format(logger="B (1)", installation="SIS2026-02")])
+        self.assertEqual(labels, ["B (1), borehole SIS2026-02"])
+        self.assertEqual(len([s for s in fig.layout.shapes if s.name == "logger-change"]), 1)
+
+    def test_same_installation_not_named(self):
+        """new logger in the same borehole (Mast 7/13 style): label as without installations"""
+        joined = join.join(self.two("SIS2024-03", "SIS2024-03"))
+        self.assertEqual([c["label"] for c in joined.changes], ["B (1)"])
+        self.assertNotIn("installation", joined.changes[0])
+        self.assertEqual(figures.change_text(joined.changes[0]), texts.CHANGE_LABEL.format(logger="B (1)"))
+
+    def test_mast_installation_not_named(self):
+        """a health/mast installation (weather column) is not named, only the ground temperature ones"""
+        joined = join.join(self.two("SIS2024-03", "SIS2024-03", extra_b=True))
+        self.assertNotIn("installation", joined.changes[0])
+
+    def test_without_installation_field(self):
+        """no installation in the column details (today's API): labels exactly as before"""
+        joined = join.join(self.two(None, None))
+        self.assertEqual(joined.changes, [{"time": "2026-09-19T00:00:00", "logger": "b", "label": "B (1)",
+                                           "station": "NUKI-SIS-M9"}])
+
+    def test_installation_appears_later(self):
+        """the first logger has no installation, the second has: named"""
+        joined = join.join(self.two(None, "SIS2026-02"))
+        self.assertEqual(joined.changes[0]["installation"], "SIS2026-02")
 
 
 class StubJoinCase(ApiTestCase):

@@ -12,8 +12,11 @@ measurement); a series dict is the ``series`` of an api_client DailyResult or Ra
 (API column key -> DailySeries / RawSeries).
 
 Join rule: columns are joined only within one station (a mast's loggers on different
-stations, e.g. Mast 9's SIS2024-03 and NUKI2026-M9, are different strings a few metres apart,
-so their series stay apart), and only with the same series name, datatype and unit (so a Pa
+stations, e.g. Mast 9's SIS2024-03 and NUKI2026-M9 before the merge, are different strings a few metres
+apart, so their series stay apart; after the database merge Mast 9 is one station, NUKI-SIS-M9,
+with the Tekbox and the CR350 as two loggers and two boreholes, SIS2024-03 then SIS2026-02,
+and the ground temperatures of both holes join into one line per depth, the borehole change
+being marked like a logger change, see "Logger changes"), and only with the same series name, datatype and unit (so a Pa
 column is never joined with an hPa one); ground temperatures also need the same relative_z
 (one line per depth). So Tekbox and Campbell battery, weather, heading and sensor temperature
 series join by name; Tekbox Roll/Pitch and Campbell X/Y have different names and stay apart
@@ -36,6 +39,16 @@ loggers recording on the same day), so the whole array is not necessarily sorted
 Logger changes (``Joined.changes``): one per logger with data after the first logger with
 data, at that logger's first measurement (earliest time of any of its series), in order:
 {"time": "YYYY-MM-DDTHH:MM:SS" (UTC), "logger": value, "label": short_label, "station"}.
+
+Borehole changes: when the API gives ``installation`` in the column details (monitoring_db with
+station installations; absent in older versions), the change also has "installation": the
+installation identifiers of the logger's GroundTemperature columns (sorted, joined with " + "),
+but only if that set differs from the previous logger's (a new logger in the same hole, as on
+Mast 7 and 13, is not named; a logger without installation values is not named either).
+Health and mast installations are not named. The join key does not contain the installation, so
+a borehole change always coincides with a logger change; two boreholes recorded by one logger
+under the same join key would be one column of the API (first installation in its details), or,
+as separate columns, get the sensor name in the key: nothing to detect, so no code for it.
 """
 from __future__ import annotations
 
@@ -83,6 +96,14 @@ def _keys(station, series: dict) -> dict:
             for k, jk in base.items()}
 
 
+def ground_installations(series: dict) -> tuple:
+    """Sorted installation identifiers of the GroundTemperature columns of one logger's series
+    (empty without the API's ``installation`` field)."""
+    return tuple(sorted({s.details["installation"] for s in series.values()
+                         if s.details.get("timeseries_name") == "GroundTemperature"
+                         and s.details.get("installation")}))
+
+
 def _has_data(s) -> bool:
     return len(s.time) > 0
 
@@ -122,10 +143,17 @@ def join(parts: list) -> Joined:
                        loggers=[v for v, _s in segments], breaks=breaks)
         out[jk] = dataclasses.replace(joined, details=details)
     changes = []
+    previous = ground_installations(with_data[0][1]) if with_data else ()
     for lg, series in with_data[1:]:
         t0 = min(np.datetime64(s.time[0], "s") for s in series.values())
-        changes.append({"time": str(t0), "logger": lg["value"], "label": short_label(lg),
-                        "station": lg.get("station")})
+        change = {"time": str(t0), "logger": lg["value"], "label": short_label(lg),
+                  "station": lg.get("station")}
+        current = ground_installations(series)
+        if current and current != previous:
+            change["installation"] = " + ".join(current)
+        if current:
+            previous = current
+        changes.append(change)
     return Joined(series=out, changes=changes, loggers=[lg for lg, _ in with_data])
 
 

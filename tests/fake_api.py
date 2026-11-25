@@ -349,6 +349,9 @@ def _measurement_columns(fixtures, params):
             "unit": ts.get("_unit"),
             "calibration": None,
         }
+        if "installation" in sensor:    # optional sensor field: the installation identifier or null
+            detail["installation"] = sensor["installation"]
+            detail["role"] = sensor.get("role")
         rank = (sensor["name"], ts["name"], device["id"], ts["id"])
         found.append((points[0][0], rank, key, detail, dict(points)))
 

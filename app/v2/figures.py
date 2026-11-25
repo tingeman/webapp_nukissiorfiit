@@ -369,13 +369,21 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
                  text=row_title(row.title, mode, b))
     for c in changes or []:                 # the logger names, above the top row
         fig.add_annotation(x=_change_x(c), xref="x", y=1, yref="paper", yanchor="bottom",
-                           xanchor="left", text=texts.CHANGE_LABEL.format(logger=c["label"]),
+                           xanchor="left", text=change_text(c),
                            showarrow=False, font=dict(size=11, color=CHANGE_COLOR),
                            name="logger-change")
     return fig, keys, (max(bins) if bins else None)
 
 
 CHANGE_COLOR = "#495057"
+
+
+def change_text(change) -> str:
+    """The annotation of a change: the logger, and the borehole if it changes too."""
+    if change.get("installation"):
+        return texts.CHANGE_LABEL_INSTALLATION.format(logger=change["label"],
+                                                      installation=change["installation"])
+    return texts.CHANGE_LABEL.format(logger=change["label"])
 
 
 def _change_x(change) -> str:

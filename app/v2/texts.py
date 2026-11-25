@@ -101,6 +101,9 @@ HOVER_DAILY = ("%{{x|%Y-%m-%d}}<br>mean %{{y:.3f}} {unit}<br>"
 TRACE_STATION = "{name} ({station})"
 # the label at a logger change (dashed line): {logger} the logger's name
 CHANGE_LABEL = "{logger}"
+# the same when the ground temperatures move to another borehole: {installation} its identifier
+# (the API's installation; several identifiers joined with " + ")
+CHANGE_LABEL_INSTALLATION = "{logger}, borehole {installation}"
 HOVER_RAW = "%{{x|%Y-%m-%d %H:%M:%S}} UTC<br>%{{y:.3f}} {unit}<extra>{name}</extra>"
 
 # ---- ground temperature profile (T10) ------------------------------------------------------
