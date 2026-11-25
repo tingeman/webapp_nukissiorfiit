@@ -5,6 +5,7 @@ tests/fixtures/make_fixtures.py. Each test's docstring is its name in the test o
 import asyncio
 import logging
 import os
+import re
 import threading
 import time
 import unittest
@@ -45,8 +46,17 @@ class ConfigTest(unittest.TestCase):
         fields = config.ConfigSettings.model_fields
         self.assertEqual(fields["backend_api_max_parallel"].default, 2)
         self.assertEqual(fields["backend_api_raw_chunk_years"].default, 1)
-        self.assertEqual(fields["nuki_station_pattern"].default, r"^(SIS2024-0[1-5]|NUKI202[0-9]-.+)$")
+        self.assertEqual(fields["nuki_station_pattern"].default, r"^(SIS2024-0[1-5]|NUKI202[0-9]-.+|NUKI-SIS-M[0-9]+)$")
         self.assertEqual(fields["backend_api_base_url"].default, "http://host.docker.internal:8099")
+
+    def test_default_pattern_matches_old_and_new_mast_identifiers(self):
+        """the default pattern keeps the masts before and after the monitoring DB renames them"""
+        regex = re.compile(config.ConfigSettings.model_fields["nuki_station_pattern"].default)
+        for ident in ("SIS2024-01", "SIS2024-05", "NUKI2026-M9",
+                      "NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"):
+            self.assertTrue(regex.fullmatch(ident), ident)
+        for ident in ("SIS2024-06", "QAA2017-03", "GIOS-KAN", "NUKI-SIS-M9-MAST", "NUKI-SIS-"):
+            self.assertIsNone(regex.fullmatch(ident), ident)
 
     def test_env_values(self):
         """BACKEND_API_MAX_PARALLEL, BACKEND_API_RAW_CHUNK_YEARS and NUKI_STATION_PATTERN are read from env"""

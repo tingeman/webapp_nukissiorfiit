@@ -321,7 +321,7 @@ def _request_of(key):
 class Client:
     def __init__(self, base_url: str, timeout_s: float = 30.0, max_retries: int = 2,
                  backoff_factor: float = 0.5, max_parallel: int = 2, daily_chunk_years: int = 3,
-                 raw_chunk_years: int = 1, station_pattern: str = r"^(SIS2024-0[1-5]|NUKI202[0-9]-.+)$",
+                 raw_chunk_years: int = 1, station_pattern: str = r"^(SIS2024-0[1-5]|NUKI202[0-9]-.+|NUKI-SIS-M[0-9]+)$",
                  clock=time.monotonic, start_thread=None):
         self.base_url, stripped = root_url(base_url)
         if stripped:
