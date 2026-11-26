@@ -131,7 +131,7 @@ def unit_text(unit) -> str:
 
 def _base_layout(height: int) -> dict:
     return dict(template="none", height=height, font=dict(family=FONT, size=13, color=INK),
-                paper_bgcolor="white", plot_bgcolor="white",
+                paper_bgcolor=TITLE_BG, plot_bgcolor=TITLE_BG,
                 hoverlabel=dict(font=dict(family=FONT)))
 
 
@@ -270,10 +270,13 @@ def row_title(title: str, mode: str, bin_seconds=None) -> str:
     return texts.ROW_THINNED.format(title=title, bin=bin_text(bin_seconds))
 
 
-def row_layout(rows_: list) -> list:
-    """[[Row.title, [the API column keys of its traces]]] per row, in figure order: what the
-    zoom needs (``view`` store) to rewrite the row titles of the window it loads."""
-    return [[row.title, [sel.key for sel in row.items]] for row in rows_]
+def row_layout(rows_: list, fig) -> list:
+    """[[Row.title, [the API column keys of its traces], index of its title in
+    ``fig.layout.annotations``]] per row, in figure order: what the zoom needs (``view``
+    store) to rewrite the row titles of the window it loads. The index is looked up by the
+    annotation's name (the logger-change annotations come first)."""
+    at = {a.name: i for i, a in enumerate(fig.layout.annotations)}
+    return [[row.title, [sel.key for sel in row.items], at[row_name(row)]] for row in rows_]
 
 
 def row_name(row: Row) -> str:
@@ -365,8 +368,10 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
             x=1.01, xanchor="left", y=top, yanchor="top", font=dict(size=12),
             bgcolor="rgba(255,255,255,0)", itemclick="toggle", itemdoubleclick="toggleothers")})
     for a, row, b in zip(fig.layout.annotations, rows_, row_bins):  # the row titles, left-aligned
+        # opaque background + padding: the title hides a logger-change label passing under it
         a.update(x=0, xanchor="left", font=dict(size=13, color=MUTED), name=row_name(row),
-                 text=row_title(row.title, mode, b))
+                 text=row_title(row.title, mode, b), bgcolor=TITLE_BG, borderpad=3)
+    titles = list(fig.layout.annotations)
     for c in changes or []:                 # the logger names, above the top row
         before = change_text_before(c)
         for text, anchor in ((before, "right"), (change_text_after(c), "left")):
@@ -375,10 +380,13 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
                                    xanchor=anchor, text=text,
                                    showarrow=False, font=dict(size=11, color=CHANGE_COLOR),
                                    name="logger-change")
+    # the row titles are drawn last (on top of the logger-change labels)
+    fig.layout.annotations = [a for a in fig.layout.annotations if a.name == "logger-change"] + titles
     return fig, keys, (max(bins) if bins else None)
 
 
 CHANGE_COLOR = "#495057"
+TITLE_BG = "white"      # the figure background (_base_layout)
 
 
 def change_text(change) -> str:

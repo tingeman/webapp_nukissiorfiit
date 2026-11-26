@@ -23,8 +23,8 @@ Data flow (requests per action in the plan, "Phase 2 design"):
    info line says so; with BACKEND_API_RAW_CHUNK_YEARS=1 that is always one /raw request),
    thinned to about figures.MAX_POINTS points per series. The ``view`` store keeps what the
    figure shows: {"logger", "mode", "range": [lo, hi] ISO datetimes, "keys": the API column
-   key of each trace (All loggers: the join key), "rows": figures.row_layout (the row titles
-   and their trace keys), "note", "window": the zoomed x range [lo, hi] ISO or None, All
+   key of each trace (All loggers: the join key), "rows": figures.row_layout (the row titles,
+   their trace keys and annotation index), "note", "window": the zoomed x range [lo, hi] ISO or None, All
    loggers also "loggers": the mast's catalogue loggers}.
    The Daily/Full switch keeps a zoom (T16, as webapp_grl_tsp 24872f4): when the switch
    triggers the load and the view has a window for the same logger, Daily -> Full loads /raw
@@ -498,7 +498,7 @@ def load(client: api_client.Client, logger_value, start, end, resolution, masts=
     out["info"] = info_items(what, result, note, profile_result)
     out["heading"] = heading(title, *shown_period, times=bool(window) and mode == "full")
     out["view"] = {"logger": logger_value, "mode": mode, "range": [lo.isoformat(), hi.isoformat()],
-                   "keys": keys, "rows": figures.row_layout(rows), "note": note, "window": _iso(window),
+                   "keys": keys, "rows": figures.row_layout(rows, fig), "note": note, "window": _iso(window),
                    "heading": title, "home": [lo.isoformat(), hi.isoformat()], "period": period}
     return out
 
@@ -595,7 +595,7 @@ def load_all(client: api_client.Client, mast, logger_value, start: dt.date, end:
     out["figure"] = fig
     out["heading"] = heading(title, *shown_period, times=times)
     out["view"] = {"logger": logger_value, "mode": mode, "range": [lo.isoformat(), hi.isoformat()],
-                   "keys": keys, "rows": figures.row_layout(rows), "note": note, "window": _iso(window),
+                   "keys": keys, "rows": figures.row_layout(rows, fig), "note": note, "window": _iso(window),
                    "loggers": loggers, "heading": title, "home": [lo.isoformat(), hi.isoformat()],
                    "period": period}
     return out
@@ -674,7 +674,7 @@ def zoom(client: api_client.Client, relayout, view):
         patch["data"][i]["x"] = d["x"]
         patch["data"][i]["y"] = d["y"]
         patch["data"][i]["mode"] = d["mode"]
-    for i, (title, keys) in enumerate(view.get("rows") or []):     # the row titles come first
+    for title, keys, i in view.get("rows") or []:     # i: the title's annotation index (by name)
         row_bins = [bin_of[k] for k in keys if k in bin_of]
         patch["layout"]["annotations"][i]["text"] = figures.row_title(
             title, "raw", max(row_bins) if row_bins else None)

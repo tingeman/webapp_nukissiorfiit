@@ -90,6 +90,29 @@ class BoreholeChangeTest(unittest.TestCase):
         marks = [a for a in fig.layout.annotations if a.name == "logger-change"]
         self.assertEqual([(a.text, a.xanchor) for a in marks], [("▸ B (1)", "left")])
 
+    def test_row_titles_on_top_of_changes(self):
+        """0, 1 and 2 logger changes: the row titles come after every logger-change annotation, with an opaque background (the changes have none), and row_layout finds them by name"""
+        change = {"time": "2026-09-19T00:00:00", "logger": "b", "label": "B (1)", "station": "S",
+                  "previous_label": "A (1)"}
+        later = dict(change, time="2026-09-20T00:00:00", label="C (1)", previous_label="B (1)")
+        rows = figures.rows(join.join(self.two("X", "X")).series)
+        for changes, n_marks in (([], 0), ([change], 2), ([change, later], 4)):
+            with self.subTest(changes=len(changes)):
+                fig, _k, _ = figures.data_figure(rows, "daily", "r", changes=changes)
+                names = [a.name for a in fig.layout.annotations]
+                self.assertEqual(names[:n_marks], ["logger-change"] * n_marks)
+                self.assertTrue(all(n == figures.row_name(r) for n, r in zip(names[n_marks:], rows)))
+                for a in fig.layout.annotations:
+                    if a.name == "logger-change":
+                        self.assertIsNone(a.bgcolor)
+                    else:
+                        self.assertEqual(a.bgcolor, figures.TITLE_BG)
+                        self.assertGreater(a.borderpad, 0)
+                self.assertEqual([i for _t, _k2, i in figures.row_layout(rows, fig)],
+                                 list(range(n_marks, n_marks + len(rows))))
+                for title, _keys, i in figures.row_layout(rows, fig):
+                    self.assertTrue(fig.layout.annotations[i].text.startswith(title))
+
     def test_mast_installation_not_named(self):
         """a health/mast installation (weather column) is not named, only the ground temperature ones"""
         joined = join.join(self.two("SIS2024-03", "SIS2024-03", extra_b=True))

@@ -61,8 +61,9 @@ def text_of(node) -> str:
 
 
 def row_titles(fig):
-    """The annotation texts, row titles without what they show (", daily mean", ...)."""
-    return [a["text"].split(", ")[0] for a in fig["layout"].get("annotations", [])]
+    """The annotation texts (not the logger-change labels, which come first), row titles without what they show (", daily mean", ...)."""
+    return [a["text"].split(", ")[0] for a in fig["layout"].get("annotations", [])
+            if a.get("name") != "logger-change"]
 
 
 def full_titles(fig):
