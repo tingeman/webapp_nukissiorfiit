@@ -358,11 +358,12 @@ def check_v2_all_loggers(masts):
     shapes = [(s.get("x0"), s.get("line", {}).get("dash")) for s in fig.get("layout", {}).get("shapes", [])]
     if len(ground) != 3 or spans != {("2026-09-01", "2026-10-05")} or not all(None in values(t["y"]) for t in ground):
         fail(f"v2 All loggers: ground traces {[t.get('name') for t in ground]}, spans {spans}")
-    if shapes != [("2026-10-01 00:00:00", "dash")] or "CR300_M6 (12096)" not in titles:
+    change_labels = ["Tekbox_TBSL1_3 (feedbeefcafe0002) ◂", "▸ CR300_M6 (12096)"]
+    if shapes != [("2026-10-01 00:00:00", "dash")] or not all(c in titles for c in change_labels):
         fail(f"v2 All loggers: change markers {shapes}, labels {titles}")
     if [lg.get("value") for lg in view.get("loggers", [])] != [TEKBOX_M6, CAMPBELL_M6]:
         fail(f"v2 All loggers: view {json.dumps(view)[:300]}")
-    return len([t for t in titles if t != "CR300_M6 (12096)"])
+    return len([t for t in titles if t not in change_labels])
 
 
 def check_v2_callback():
