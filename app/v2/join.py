@@ -60,7 +60,7 @@ import numpy as np
 @dataclasses.dataclass(frozen=True)
 class Joined:
     series: dict        # join key -> RawSeries / DailySeries (details: see the module docstring)
-    changes: list       # [{"time", "logger", "label", "station"}], one per later logger with data
+    changes: list       # [{"time", "logger", "label", "previous_label", "station"}], one per later logger with data
     loggers: list       # the catalogue loggers of the parts that had data, in order
 
 
@@ -144,13 +144,15 @@ def join(parts: list) -> Joined:
         out[jk] = dataclasses.replace(joined, details=details)
     changes = []
     previous = ground_installations(with_data[0][1]) if with_data else ()
-    for lg, series in with_data[1:]:
+    for (prev_lg, _ps), (lg, series) in zip(with_data, with_data[1:]):
         t0 = min(np.datetime64(s.time[0], "s") for s in series.values())
         change = {"time": str(t0), "logger": lg["value"], "label": short_label(lg),
-                  "station": lg.get("station")}
+                  "station": lg.get("station"), "previous_label": short_label(prev_lg)}
         current = ground_installations(series)
         if current and current != previous:
             change["installation"] = " + ".join(current)
+            if previous:
+                change["previous_installation"] = " + ".join(previous)
         if current:
             previous = current
         changes.append(change)

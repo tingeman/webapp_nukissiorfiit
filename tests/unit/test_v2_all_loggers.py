@@ -106,7 +106,7 @@ class DailyTest(AllLoggersCase):
             self.assertIn(None, t["y"])
         shapes = fig["layout"]["shapes"]
         self.assertEqual([(s["x0"], s["line"]["dash"]) for s in shapes], [("2026-10-01 00:00:00", "dash")])
-        self.assertIn("CR300_M6 (12096)", [a["text"] for a in fig["layout"]["annotations"]])
+        self.assertIn("▸ CR300_M6 (12096)", [a["text"] for a in fig["layout"]["annotations"]])
         self.assertIn("2 request(s)", text_of(info))
         self.assertIn(texts.INFO_LOGGERS.format(loggers="Tekbox_TBSL1_3 (feedbeefcafe0002); CR300_M6 (12096)"),
                       text_of(info))
@@ -235,6 +235,10 @@ class ZoomTest(AllLoggersCase):
         ground_x = next(op["params"]["value"] for op in ops if op["location"] == ["data", 0, "x"])
         self.assertEqual((ground_x[0], ground_x[-1]), ("2026-09-03T00:00:00", "2026-10-02T06:00:00"))
         self.assertIn("2 request(s)", text_of(r["info"]["children"]))
+        # the logger-change annotations come after the row titles: only the titles are patched
+        n_rows = len(view["rows"])
+        title_ops = [op for op in ops if op["location"][:2] == ["layout", "annotations"]]
+        self.assertEqual({op["location"][2] for op in title_ops}, set(range(n_rows)))
 
     def test_zoom_one(self):
         """zoom into one logger's period: one /raw request, for that logger only"""

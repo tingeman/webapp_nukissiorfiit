@@ -59,12 +59,15 @@ class BoreholeChangeTest(unittest.TestCase):
         """logger change with a new borehole: one marker whose label names the new installation, one joined line"""
         joined = join.join(self.two("SIS2024-03", "SIS2026-02"))
         self.assertEqual(joined.changes, [{"time": "2026-09-19T00:00:00", "logger": "b", "label": "B (1)",
-                                           "station": "NUKI-SIS-M9", "installation": "SIS2026-02"}])
+                                           "station": "NUKI-SIS-M9", "previous_label": "A (1)",
+                                           "installation": "SIS2026-02", "previous_installation": "SIS2024-03"}])
         self.assertEqual(len(joined.series), 1)
         fig, _k, _ = figures.data_figure(figures.rows(joined.series), "daily", "r", changes=joined.changes)
-        labels = [a.text for a in fig.layout.annotations if a.name == "logger-change"]
-        self.assertEqual(labels, [texts.CHANGE_LABEL_INSTALLATION.format(logger="B (1)", installation="SIS2026-02")])
-        self.assertEqual(labels, ["B (1), borehole SIS2026-02"])
+        marks = [a for a in fig.layout.annotations if a.name == "logger-change"]
+        self.assertEqual([(a.text, a.xanchor) for a in marks],
+                         [("A (1), borehole SIS2024-03 ◂", "right"),
+                          ("▸ B (1), borehole SIS2026-02", "left")])
+        self.assertEqual(len({(a.x, a.y, a.yanchor) for a in marks}), 1)
         self.assertEqual(len([s for s in fig.layout.shapes if s.name == "logger-change"]), 1)
 
     def test_same_installation_not_named(self):
@@ -73,6 +76,19 @@ class BoreholeChangeTest(unittest.TestCase):
         self.assertEqual([c["label"] for c in joined.changes], ["B (1)"])
         self.assertNotIn("installation", joined.changes[0])
         self.assertEqual(figures.change_text(joined.changes[0]), texts.CHANGE_LABEL.format(logger="B (1)"))
+        self.assertNotIn("previous_installation", joined.changes[0])
+        fig, _k, _ = figures.data_figure(figures.rows(joined.series), "daily", "r", changes=joined.changes)
+        self.assertEqual([a.text for a in fig.layout.annotations if a.name == "logger-change"],
+                         ["A (1) ◂", "▸ B (1)"])
+
+    def test_first_logger_no_previous(self):
+        """a change without a known previous logger: only the right-hand annotation"""
+        change = {"time": "2026-09-19T00:00:00", "logger": "b", "label": "B (1)", "station": "S"}
+        self.assertEqual(figures.change_text_before(change), "")
+        fig, _k, _ = figures.data_figure(figures.rows(join.join(self.two("X", "X")).series), "daily", "r",
+                                         changes=[change])
+        marks = [a for a in fig.layout.annotations if a.name == "logger-change"]
+        self.assertEqual([(a.text, a.xanchor) for a in marks], [("▸ B (1)", "left")])
 
     def test_mast_installation_not_named(self):
         """a health/mast installation (weather column) is not named, only the ground temperature ones"""
@@ -83,7 +99,7 @@ class BoreholeChangeTest(unittest.TestCase):
         """no installation in the column details (today's API): labels exactly as before"""
         joined = join.join(self.two(None, None))
         self.assertEqual(joined.changes, [{"time": "2026-09-19T00:00:00", "logger": "b", "label": "B (1)",
-                                           "station": "NUKI-SIS-M9"}])
+                                           "station": "NUKI-SIS-M9", "previous_label": "A (1)"}])
 
     def test_installation_appears_later(self):
         """the first logger has no installation, the second has: named"""
@@ -160,7 +176,8 @@ class JoinStubTest(StubJoinCase):
         for kind in ("daily", "raw"):
             joined = join.join(self.parts("Mast 6", kind, "2026-09-01", "2026-10-05"))
             self.assertEqual(joined.changes, [{"time": "2026-10-01T00:00:00", "logger": CAMPBELL_M6,
-                                               "label": "CR300_M6 (12096)", "station": "SIS2024-01"}], kind)
+                                               "label": "CR300_M6 (12096)", "station": "SIS2024-01",
+                                               "previous_label": "Tekbox_TBSL1_3 (feedbeefcafe0002)"}], kind)
         # only the Campbell has data in the range: no change
         joined = join.join(self.parts("Mast 6", "daily", "2026-10-01", "2026-10-05"))
         self.assertEqual(joined.changes, [])
@@ -176,7 +193,9 @@ class JoinStubTest(StubJoinCase):
                          ("2026-10-01 00:00:00", "2026-10-01 00:00:00", "paper", 0, 1))
         self.assertEqual(shapes[0].line.dash, "dash")
         labels = [a.text for a in fig.layout.annotations if a.name == "logger-change"]
-        self.assertEqual(labels, [texts.CHANGE_LABEL.format(logger="CR300_M6 (12096)")])
+        self.assertEqual(len(labels), 2)
+        self.assertTrue(labels[0].endswith("◂"))
+        self.assertEqual(labels[1], "▸ " + texts.CHANGE_LABEL.format(logger="CR300_M6 (12096)"))
         titles = [a.text.removesuffix(", daily mean") for a in fig.layout.annotations if a.name != "logger-change"]
         self.assertEqual(titles, [texts.ROW_GROUND, texts.ROW_AIR, texts.ROW_HUMIDITY, texts.ROW_PRESSURE,
                                   "Inclination PitchAngle", "Inclination RollAngle", "Inclination XAngle",

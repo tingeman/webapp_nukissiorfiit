@@ -368,10 +368,13 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
         a.update(x=0, xanchor="left", font=dict(size=13, color=MUTED), name=row_name(row),
                  text=row_title(row.title, mode, b))
     for c in changes or []:                 # the logger names, above the top row
-        fig.add_annotation(x=_change_x(c), xref="x", y=1, yref="paper", yanchor="bottom",
-                           xanchor="left", text=change_text(c),
-                           showarrow=False, font=dict(size=11, color=CHANGE_COLOR),
-                           name="logger-change")
+        before = change_text_before(c)
+        for text, anchor in ((before, "right"), (change_text_after(c), "left")):
+            if text:
+                fig.add_annotation(x=_change_x(c), xref="x", y=1, yref="paper", yanchor="bottom",
+                                   xanchor=anchor, text=text,
+                                   showarrow=False, font=dict(size=11, color=CHANGE_COLOR),
+                                   name="logger-change")
     return fig, keys, (max(bins) if bins else None)
 
 
@@ -384,6 +387,24 @@ def change_text(change) -> str:
         return texts.CHANGE_LABEL_INSTALLATION.format(logger=change["label"],
                                                       installation=change["installation"])
     return texts.CHANGE_LABEL.format(logger=change["label"])
+
+
+def change_text_after(change) -> str:
+    """The right-hand annotation of a change: ``change_text`` with a right arrow."""
+    return texts.CHANGE_AFTER.format(text=change_text(change))
+
+
+def change_text_before(change) -> str:
+    """The left-hand annotation: the previous logger (and borehole, when the borehole changes),
+    with a left arrow; empty without a known previous logger."""
+    if not change.get("previous_label"):
+        return ""
+    if change.get("previous_installation"):
+        text = texts.CHANGE_LABEL_INSTALLATION.format(
+            logger=change["previous_label"], installation=change["previous_installation"])
+    else:
+        text = texts.CHANGE_LABEL.format(logger=change["previous_label"])
+    return texts.CHANGE_BEFORE.format(text=text)
 
 
 def _change_x(change) -> str:

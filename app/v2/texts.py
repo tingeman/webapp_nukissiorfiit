@@ -104,6 +104,9 @@ CHANGE_LABEL = "{logger}"
 # the same when the ground temperatures move to another borehole: {installation} its identifier
 # (the API's installation; several identifiers joined with " + ")
 CHANGE_LABEL_INSTALLATION = "{logger}, borehole {installation}"
+# the marker's two sides: what was before the line (right-aligned left of it) and what comes after
+CHANGE_BEFORE = "{text} ◂"
+CHANGE_AFTER = "▸ {text}"
 HOVER_RAW = "%{{x|%Y-%m-%d %H:%M:%S}} UTC<br>%{{y:.3f}} {unit}<extra>{name}</extra>"
 
 # ---- ground temperature profile (T10) ------------------------------------------------------
