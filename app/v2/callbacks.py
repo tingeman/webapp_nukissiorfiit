@@ -822,6 +822,7 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
 
     @app.callback(
         Output("data-graph", "figure"),
+        Output("data-graph", "style"),
         Output("info", "children"),
         Output("message", "children"),
         Output("view", "data"),
@@ -851,7 +852,8 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
                 what = describe(masts, logger_value, resolution)
             except Exception:       # noqa: BLE001  (the heading must not hide the message)
                 what = None
-            return (figures.empty_figure(""), None, _alert(message, "danger"), None, None, *profile_setup(None),
+            fig = figures.empty_figure("")
+            return (fig, figures.graph_style(fig), None, _alert(message, "danger"), None, None, *profile_setup(None),
                     heading(what, _date(start), _date(end), texts.HEADING_FAILED.format(reason=reason)))
 
         try:
@@ -862,7 +864,7 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
         except Exception:   # a bug or an unexpected payload: message, log, page stays usable
             logger.exception("v2 load %s %s..%s (%s) failed", logger_value, start, end, resolution)
             return failed(texts.UNEXPECTED, texts.UNEXPECTED)
-        return (r["figure"], r["info"], r["message"], r["view"], r["profile"], *setup, r["heading"])
+        return (r["figure"], figures.graph_style(r["figure"]), r["info"], r["message"], r["view"], r["profile"], *setup, r["heading"])
 
     @app.callback(
         Output("data-graph", "figure", allow_duplicate=True),

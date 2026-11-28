@@ -78,14 +78,17 @@ def controls():
 
 
 def figure_section():
+    empty = figures.empty_figure(texts.FIGURE_EMPTY)
     return dbc.Card(dbc.CardBody([
         # the heading says what the figure shows; written with the figure (same callback), so
         # it never describes other data; the spinner marks it while a new load runs
         dcc.Loading([html.H2(id="data-heading", className="nuki-heading"),
                      html.Div(id="info", className="nuki-info")], type="dot", delay_show=200,
                     overlay_style={"visibility": "visible"}),
+        # style height = the figure's height (load_data keeps it so): see figures.graph_style
         dcc.Loading(dcc.Graph(id="data-graph", config=CONFIG,
-                              figure=figures.empty_figure(texts.FIGURE_EMPTY)),
+                              style=figures.graph_style(empty),
+                              figure=empty),
                     type="circle", delay_show=300),
     ]), className="nuki-card mb-3")
 

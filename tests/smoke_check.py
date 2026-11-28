@@ -261,7 +261,7 @@ def v2_duplicate_outputs(outputs):
     fail(f"v2: no callback with the outputs {wanted}")
 
 
-V2_LOAD_OUTPUTS = ([("data-graph", "figure"), ("info", "children"), ("message", "children"), ("view", "data"),
+V2_LOAD_OUTPUTS = ([("data-graph", "figure"), ("data-graph", "style"), ("info", "children"), ("message", "children"), ("view", "data"),
                     ("profile", "data")] + [("profile-day", p) for p in ("min", "max", "marks", "value")]
                    + [("profile-body", "style"), ("profile-note", "children"), ("data-heading", "children")])
 

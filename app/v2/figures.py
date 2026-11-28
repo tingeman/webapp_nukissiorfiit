@@ -135,6 +135,13 @@ def _base_layout(height: int) -> dict:
                 hoverlabel=dict(font=dict(family=FONT)))
 
 
+def graph_style(fig) -> dict:
+    """The CSS height for a dcc.Graph showing ``fig``: always the figure's own layout height.
+    Without it the graph div can collapse to 0 when Plotly re-measures it (responsive), and
+    the cards below then cover the still full-height SVG."""
+    return {"height": f"{fig.layout.height}px"}
+
+
 def empty_figure(message: str, height: int = EMPTY_HEIGHT) -> go.Figure:
     fig = go.Figure()
     fig.update_layout(

@@ -127,8 +127,8 @@ class PageTestCase(ApiTestCase):
         whole answer (also the profile slider and body) in self.loaded. ``masts``: the
         catalogue store (needed for All loggers only); ``view``: the view store before (the
         Daily/Full switch, ``changed="resolution.value"``, keeps its window)."""
-        r = self.call([("data-graph", "figure"), ("info", "children"), ("message", "children"),
-                       ("view", "data"), ("profile", "data")] + PROFILE_OUTPUTS + [("data-heading", "children")],
+        r = self.call([("data-graph", "figure"), ("data-graph", "style"), ("info", "children"),
+                       ("message", "children"), ("view", "data"), ("profile", "data")] + PROFILE_OUTPUTS + [("data-heading", "children")],
                       [("logger", "value", logger), ("period", "start_date", start),
                        ("period", "end_date", end), ("resolution", "value", resolution)],
                       state=[("masts", "data", masts), ("view", "data", view)], changed=changed)
@@ -198,6 +198,55 @@ class LayoutTest(unittest.TestCase):
         loadings = [c for c in app.v2_app.layout._traverse() if type(c).__name__ == "Loading"]
         graphs = [g for lo in loadings for g in lo._traverse() if getattr(g, "id", None) == "data-graph"]
         self.assertEqual(len(graphs), 1)
+
+
+    def test_graph_style_height(self):
+        """the data graph's initial CSS height equals the empty figure's (else the responsive div can collapse)"""
+        graph = [g for g in app.v2_app.layout._traverse() if getattr(g, "id", None) == "data-graph"][0]
+        self.assertEqual(graph.style, {"height": f"{figures.EMPTY_HEIGHT}px"})
+        self.assertEqual(graph.figure.layout.height, figures.EMPTY_HEIGHT)
+
+
+class GraphHeightTest(PageTestCase):
+    """data-graph.style always carries the height of the figure load_data returns. (zoom_data
+    only Patches traces and row titles, never the layout height, so it needs no style.)"""
+
+    def assert_style_follows(self):
+        fig = self.loaded["data-graph"]["figure"]
+        height = fig["layout"]["height"]
+        self.assertEqual(self.loaded["data-graph"]["style"], {"height": f"{height}px"})
+        return height
+
+    def test_style_matches_figure(self):
+        """every load path (none, daily, full, no data): style height equals the figure's layout height"""
+        catalogue = self.catalogue_store()
+        cases = {
+            "no selection": (None, None, None, "daily"),
+            "daily": (CAMPBELL_M6, "2026-10-01", "2026-10-05", "daily"),
+            "full": (CAMPBELL_M6, "2026-10-01", "2026-10-05", "full"),
+            "no data": (CAMPBELL_M6, "2025-01-01", "2025-01-10", "daily"),
+        }
+        for name, (logger, start, end, resolution) in cases.items():
+            with self.subTest(name):
+                self.load_all(logger, start, end, resolution, masts=catalogue)
+                self.assert_style_follows()
+
+    def test_style_on_error(self):
+        """a failed load: the empty figure's height in the style"""
+        catalogue = self.catalogue_store()
+        self.server.force = fake_api.QUERY_TIMEOUT
+        self.load_all(CAMPBELL_M13, "2026-10-01", "2026-10-05", masts=catalogue)
+        self.assertEqual(self.assert_style_follows(), figures.EMPTY_HEIGHT)
+
+    def test_style_follows_row_count(self):
+        """more rows: a taller figure and a proportionally taller style (not a constant)"""
+        self.load_all(CAMPBELL_M6, "2026-10-01", "2026-10-05")
+        tall = self.assert_style_follows()
+        self.load_all(SISIMIUT_TEST, "2026-10-01", "2026-10-02")
+        short = self.assert_style_follows()
+        self.assertGreater(tall, short)
+        self.assertGreaterEqual(tall - short, figures.ROW_PX)     # at least one more row
+        self.assertNotEqual(self.loaded["data-graph"]["style"], {"height": f"{figures.EMPTY_HEIGHT}px"})
 
 
 # ---- assets and CDN ---------------------------------------------------------------------------
