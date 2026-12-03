@@ -6,9 +6,9 @@ Planned work for the app. Each item says where it came from.
 
 | Plan | Items | Status |
 |---|---|---|
-| [PLAN_api-v2.md](plan/PLAN_api-v2.md) ([status](plan/STATUS_api-v2.md)) | Phase 1: R1, R2. Phase 2: R5 | draft 2026-11-15 |
+| [PLAN_api-v2.md](plan/PLAN_api-v2.md) ([status](plan/STATUS_api-v2.md)) | Phase 1: R1, R2. Phase 2: R5 | Phase 1 (2026.2) and phase 2 (2026.3) deployed and checked 2026-11-15; T1-T14, T16, T17 done. Open: T15 switch-over (phase 2 replaces phase 1 at `/app/nuki/`, your decision), then finish the plan (deferred items here, archive) |
 
-## Phase 1: API v2 (in PLAN_api-v2)
+## Phase 1: API v2 (in PLAN_api-v2, done: deployed in 2026.2, 2026-11-15)
 
 | # | Item | Why | Source |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Planned work for the app. Each item says where it came from.
 Reference implementation for R2: `webapp_grl_tsp` (`app/api_client.py`: chunked, parallel, error
 mapping; `app/rawseries.py`: raw data thinned for plotting).
 
-## Phase 2: page aligned with webapp_grl_tsp (in PLAN_api-v2, tasks T7-T15)
+## Phase 2: page aligned with webapp_grl_tsp (in PLAN_api-v2, tasks T7-T15; deployed in 2026.3 at `/app/nuki/v2/`, 2026-11-15; only T15 switch-over open)
 
 | # | Item | Why | Source |
 |---|---|---|---|
@@ -40,3 +40,4 @@ mapping; `app/rawseries.py`: raw data thinned for plotting).
 
 | Plan | Items | Done |
 |---|---|---|
+| V0.1 correction review page (plan in dtu_sus_monitoring_db `docs/archive/plan/PLAN_v0p1-correction_COMPLETE.md`, T3) | `/app/nuki/v2/v0p1-review/` (original vs corrected V0.1 data of Masts 6, 7, 9) and a note with a link under the V2 intro | 2026-12-03: `f1b609f` (branch `agent-v0p1-review`), release 2026.4.2, deployed and checked |
