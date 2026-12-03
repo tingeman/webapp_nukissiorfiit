@@ -24,12 +24,37 @@ its constructor only sets plain attributes and a lock, so it is safe with gunico
 from pathlib import Path
 
 from dash import Dash
+from flask import abort, redirect, send_from_directory
 
 from . import api_client, callbacks, layout, texts
 
 URL_PREFIX = "/app/nuki/v2/"
 CLASSIC_URL = "/app/nuki/"
 ASSETS = Path(__file__).resolve().parent / "assets"
+REVIEW_URL = URL_PREFIX + "v0p1-review/"
+REVIEW_DIR = Path(__file__).resolve().parent / "v0p1_review"
+REVIEW_FILES = ("index.html", "data.json", "plotly.min.js")   # exactly what is served
+
+
+def add_review_page(server):
+    """Serve the static review page of the V0.1 corrections (app/v2/v0p1_review/, see its
+    README.txt) on ``server``: REVIEW_URL -> index.html, REVIEW_URL<file> for the files in
+    REVIEW_FILES only (404 for anything else). The path without the trailing slash redirects
+    (relative Location, so it is right behind a TLS-terminating proxy), so the page's relative
+    URLs (plotly.min.js, data.json) resolve. Not under assets/: Dash would load every .js
+    there into the V2 page."""
+    def review_index():
+        return send_from_directory(REVIEW_DIR, "index.html")
+
+    def review_file(name):
+        if name not in REVIEW_FILES:
+            abort(404)
+        return send_from_directory(REVIEW_DIR, name)
+
+    server.add_url_rule(REVIEW_URL, "v0p1_review_index", review_index)
+    server.add_url_rule(REVIEW_URL.rstrip("/"), "v0p1_review_redirect",
+                        lambda: redirect(REVIEW_URL, 301))
+    server.add_url_rule(REVIEW_URL + "<path:name>", "v0p1_review_file", review_file)
 
 
 def create_app(server, client: api_client.Client | None = None) -> Dash:
@@ -49,6 +74,7 @@ def create_app(server, client: api_client.Client | None = None) -> Dash:
         serve_locally=True,
         meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
     )
-    dash_app.layout = layout.build(CLASSIC_URL)
+    add_review_page(server)
+    dash_app.layout = layout.build(CLASSIC_URL, REVIEW_URL)
     callbacks.register(dash_app, client)
     return dash_app

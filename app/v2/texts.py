@@ -13,6 +13,10 @@ BADGE = "New page (in development)"
 INTRO = ("This page is under development. It shows the data of the Nukissiorfiit "
          "monitoring stations in a new layout. Until it is finished, the classic page "
          "remains available.")
+V0P1_NOTE = ("Note: ground temperatures of Masts 6, 7 and 9 from September–October 2026 were "
+             "logged with a program version (V0.1) that put some values in the wrong column. "
+             "They were corrected before being stored;")
+V0P1_LINK = "see how."
 BACK_LINK = "Back to the classic page"
 FOOTER = ("Data: DTU Sustain monitoring database. Times are UTC; daily values are per UTC "
           "day.")

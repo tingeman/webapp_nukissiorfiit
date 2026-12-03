@@ -249,6 +249,59 @@ class GraphHeightTest(PageTestCase):
         self.assertNotEqual(self.loaded["data-graph"]["style"], {"height": f"{figures.EMPTY_HEIGHT}px"})
 
 
+# ---- V0.1 review page ---------------------------------------------------------------------------
+
+class ReviewPageTest(unittest.TestCase):
+    def setUp(self):
+        self.http = app.server.test_client()
+        self.url = v2.URL_PREFIX + "v0p1-review/"
+
+    def test_index(self):
+        """GET /app/nuki/v2/v0p1-review/ is the static review page (200, text/html, its title)"""
+        r = self.http.get(self.url)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.content_type.startswith("text/html"))
+        self.assertIn("NUKI V0.1 raw data", r.get_data(as_text=True))
+
+    def test_data_json(self):
+        """data.json is served as JSON and holds masts M6, M7 and M9"""
+        r = self.http.get(self.url + "data.json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content_type.split(";")[0], "application/json")
+        self.assertEqual([m["mast"] for m in json.loads(r.get_data())["masts"]], ["M6", "M7", "M9"])
+
+    def test_plotly(self):
+        """plotly.min.js is served as JavaScript"""
+        r = self.http.get(self.url + "plotly.min.js")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("javascript", r.content_type)
+
+    def test_redirect_without_slash(self):
+        """the path without the trailing slash redirects to the one with it (relative URLs then work)"""
+        r = self.http.get(v2.URL_PREFIX + "v0p1-review")
+        self.assertIn(r.status_code, (301, 308))
+        self.assertTrue(r.headers["Location"].endswith("/app/nuki/v2/v0p1-review/"))
+
+    def test_other_files_404(self):
+        """unknown files, the folder's README and path traversal attempts give 404"""
+        for name in ("nothing.txt", "README.txt", "../app.py", "%2e%2e/app.py", "..%2fapp.py",
+                     "sub/index.html"):
+            self.assertEqual(self.http.get(self.url + name).status_code, 404, name)
+
+    def test_no_external_requests(self):
+        """the review page references no http(s) URL"""
+        html_ = self.http.get(self.url).get_data(as_text=True)
+        self.assertEqual(re.findall(r"(?:src|href)\s*=\s*.(?:https?:)?//", html_, re.I), [])
+
+    def test_note_links_to_it(self):
+        """the V2 layout has the V0.1 note under the intro, with a link to the review page"""
+        by_id = {c.id: c for c in app.v2_app.layout._traverse() if getattr(c, "id", None)}
+        self.assertEqual(by_id["v0p1-review-link"].href, "/app/nuki/v2/v0p1-review/")
+        self.assertEqual(by_id["v0p1-review-link"].children, texts.V0P1_LINK)
+        self.assertIn(texts.V0P1_NOTE, by_id["v0p1-note"].children)
+        self.assertIn("Masts 6, 7 and 9", texts.V0P1_NOTE)
+
+
 # ---- assets and CDN ---------------------------------------------------------------------------
 
 class AssetsTest(unittest.TestCase):

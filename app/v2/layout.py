@@ -160,9 +160,10 @@ def cards():
     ], className="g-3 mb-3 align-items-start")
 
 
-def build(classic_url):
+def build(classic_url, review_url=None):
     """The page. ``classic_url`` is the absolute path of the classic page; a plain link (full
-    page load), since the classic page is another Dash app."""
+    page load), since the classic page is another Dash app. ``review_url``: the static review
+    page of the V0.1 corrections (note under the intro, left out when None)."""
     return html.Div([
         dcc.Location(id="url", refresh=False),
         dcc.Store(id="masts"),
@@ -179,6 +180,9 @@ def build(classic_url):
         ], fluid="xl"), className="nuki-header"),
         dbc.Container([
             html.P(texts.INTRO, className="nuki-intro"),
+            *([html.P([texts.V0P1_NOTE, " ",
+                       html.A(texts.V0P1_LINK, id="v0p1-review-link", href=review_url)],
+                      id="v0p1-note", className="nuki-intro")] if review_url else []),
             html.Div(id="masts-message"),
             controls(),
             html.Div(id="message"),

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NUKI V0.1 raw data</title>
+<style>
+/* VOICE: clinical lab notebook, a data check for one engineer.
+   IDEA: an instrument log sheet: raw traces above, corrected traces below, and a depth profile of the chosen hour beside them.
+   PICTURE: one figure per mast (original, affected-column strip, corrected, one zoom) plus a profile card with an hour slider.
+   COLOUR and TYPE: white or near-black ground; depth as one blue ramp; amber bands for confirmed problem hours; Libre Franklin.
+   LAYOUT: finding first, one tab per mast, chart and profile side by side above 960px, stacked below; tables folded underneath. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#191919);--ink:light-dark(#191919,#efefef);--muted:light-dark(#666666,#9c9c9c);--rule:light-dark(#e4e4e4,#333333);--band:#fbb315;--mark:#f18a59;--tab:light-dark(#f2f2f2,#262626);--accent:#257de0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(3vw,16px);max-width:1600px;margin:0 auto}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.08;font-weight:800;margin:0 0 12px;text-wrap:balance}
+h3{font-size:16px;margin:0}
+p{max-width:75ch;margin:0 0 10px}
+.muted{color:var(--muted);font-size:14px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0;border-bottom:1px solid var(--rule)}
+.tabs button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:1px solid var(--rule);border-bottom:0;border-radius:6px 6px 0 0;background:var(--tab);color:var(--muted);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 0 var(--bg)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{padding-top:14px}.panel[hidden]{display:none}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:6px 0 10px;font-size:14px}
+.facts b{font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.chart{width:100%;height:clamp(640px,92vh,980px)}
+.card{border:1px solid var(--rule);border-radius:8px;padding:12px 12px 14px;position:sticky;top:12px}
+.card .when{font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;margin:2px 0 0}
+.card .flag{font-size:13px;color:var(--muted);min-height:2.6em;margin:2px 0 6px}
+.card .flag b{color:var(--ink)}
+.profile{width:100%;height:440px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden;margin:8px 0}
+.seg button{font:inherit;font-size:14px;min-height:36px;padding:0 14px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.slider{width:100%;height:32px;accent-color:var(--accent);margin:4px 0}
+.steps{display:flex;flex-wrap:wrap;gap:6px}
+.steps button{font:inherit;font-size:13px;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--tab);color:var(--ink);cursor:pointer;flex:1 1 auto}
+details{margin:8px 0 0}summary{cursor:pointer;font-weight:600;min-height:32px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+.key{display:inline-block;width:14px;height:10px;background:var(--band);opacity:.5;margin-right:6px;vertical-align:middle}
+.dot{display:inline-block;width:9px;height:9px;background:var(--mark);margin-right:6px;vertical-align:middle}
+.line{display:inline-block;width:2px;height:12px;background:var(--accent);margin:0 6px 0 4px;vertical-align:middle}
+#status{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="band">
+<h1>Masts 6, 7 and 9: ground temperatures from logger program V0.1, and how they were corrected</h1>
+<p>In September and October 2026 the loggers of Masts 6, 7 and 9 first ran logger program version V0.1. A bug in how it read the SDI-12 thermistor strings put some ground temperature values in the wrong column of the data files (<code>2ndfjord_Hourly_M*_V0p1.dat</code>). The data in the database comes from corrected copies of these files, corrected as far as possible: no value was altered; values were moved back to their own column, and values that could not be assigned to a sensor, or that only repeat another column, were removed. The original files are kept unchanged for documentation.</p>
+<p>The charts show each file as logged (top) and as corrected and ingested (bottom). Column <i>Gn</i> is <code>GeoPrec_T(n)</code>; the depth is where the n-th sensor of the string should be. In every V0.1 file G8 repeats G3 and G9 repeats G4; in the corrected files both are empty. Mast 13 has no V0.1 file. The Mast 9 records predate the start of its logger in the database and are not ingested.</p>
+<p class="muted"><span class="key"></span>hours with a confirmed problem (reviewed 3 Dec 2026) &nbsp; <span class="dot"></span>the column affected (strip between the charts; hover for what was found) &nbsp; <span class="line"></span>the hour shown in the profile. Drag to zoom in any chart, the others follow; double-click to reset. Click a chart to show that hour in the profile.</p>
+<p id="status">Loading data…</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="panels"></div>
+</div>
+<script src="plotly.min.js"></script>
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ramp = ['#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be','#1757ac','#0f4a96','#0e3d7e'];
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+const colorFor = (i, n, dark) => { const r = dark ? ramp.slice(0, 8) : ramp; return r[Math.round(i * (r.length - 1) / Math.max(1, n - 1))]; };
+const fmtZ = z => z == null ? 'no sensor' : (z < 0 ? '−' : '') + Math.abs(z).toFixed(2) + ' m';
+const theme = () => { const d = isDark(); return {dark: d, ink: d ? '#efefef' : '#191919', muted: d ? '#9c9c9c' : '#666666', grid: d ? '#333333' : '#e4e4e4', bg: d ? '#262626' : '#ffffff'}; };
+const RULES = {
+  copy: 'G7 holds a copy of G2 and G6 holds the G7 sensor’s reading: G7 is given the old G6 value, G6 becomes NAN (that sensor’s reading is lost in these hours).',
+  shift: 'Values moved one column to the right: G6 is given the old G7, G7 the old G8; the old G6 value belongs to no known sensor and is removed.'
+};
+let DATA = null, drawn = {};
+const S = {};   // per mast: {idx, mode, bands, hourIdx, flagged}
+function shift(t, h) { const d = new Date(t.replace(' ', 'T') + 'Z'); d.setUTCMinutes(d.getUTCMinutes() + h * 60); return d.toISOString().slice(0, 16).replace('T', ' '); }
+const permOf = M => { const p = {}; for (const [a, b] of M.perm) p[b] = a; return p; };
+
+function drawSeries(M) {
+  const T = theme(), el = document.getElementById('chart-' + M.mast), P = permOf(M), n = M.cols.length, traces = [];
+  for (const [vals, ax, show] of [[M.v, 'y', true], [M.vc, 'y3', false]]) {
+    M.cols.forEach((c, i) => {
+      let name = `G${c.n} · ${fmtZ(c.z)}`;
+      if (P[c.n]) name += ` (= G${P[c.n]})`;
+      if (c.allnan) name += ' (all NAN)';
+      traces.push({x: M.t, y: vals[i], name, legendgroup: 'g' + c.n, showlegend: show, type: 'scattergl', mode: 'lines', connectgaps: false,
+        line: {width: 1.6, color: colorFor(i, n, T.dark), dash: P[c.n] ? 'dot' : 'solid'},
+        visible: c.allnan ? 'legendonly' : true, xaxis: 'x', yaxis: ax,
+        hovertemplate: `G${c.n} %{y:.2f} °C${ax === 'y3' ? ' (corr.)' : ''}<extra></extra>`});
+    });
+  }
+  const atHour = S[M.mast].atHour;
+  traces.push({x: M.events.map(e => M.t[e[0]]), y: M.events.map(e => e[1]), text: M.events.map(e => atHour[e[0]].join('<br>')),
+    type: 'scatter', mode: 'markers', name: 'affected column', showlegend: false, xaxis: 'x', yaxis: 'y2',
+    marker: {symbol: 'square', size: 7, color: '#f18a59'}, hovertemplate: '%{text}<extra></extra>'});
+  S[M.mast].bands = M.spans.map(s => ({type: 'rect', xref: 'x', yref: 'paper', x0: shift(s.from, -0.5), x1: shift(s.to, 0.5), y0: 0, y1: 1,
+    fillcolor: '#fbb315', opacity: .22, line: {width: 0}, layer: 'below'}));
+  const yax = (domain, title) => ({domain, title: {text: title, font: {color: T.muted, size: 12}}, gridcolor: T.grid, zerolinecolor: T.muted, tickfont: {color: T.muted}});
+  const layout = {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: {family: 'Libre Franklin, system-ui, sans-serif', color: T.ink, size: 13},
+    margin: {l: 64, r: 12, t: 8, b: 36}, hovermode: 'x unified', dragmode: 'zoom', shapes: shapesFor(M),
+    hoverlabel: {bgcolor: T.bg, bordercolor: T.grid, font: {color: T.ink}},
+    legend: {orientation: 'h', y: -0.05, yanchor: 'top', font: {size: 12}},
+    xaxis: {type: 'date', gridcolor: T.grid, linecolor: T.grid, tickfont: {color: T.muted}, showspikes: true, spikemode: 'across', spikethickness: 1, spikecolor: T.muted, spikedash: 'solid'},
+    yaxis: yax([0.56, 1], 'Original (°C)'),
+    yaxis2: {...yax([0.455, 0.535], 'Column'), range: [n + 0.7, 0.3], dtick: 2, tickfont: {color: T.muted, size: 10}, fixedrange: true, zeroline: false},
+    yaxis3: {...yax([0, 0.435], 'Corrected (°C)'), matches: 'y'}
+  };
+  Plotly.react(el, traces, layout, {responsive: true, displaylogo: false, scrollZoom: true});
+  if (!el.dataset.bound) {
+    el.dataset.bound = '1';
+    el.on('plotly_click', ev => { const x = String(ev.points[0].x).slice(0, 16); const i = S[M.mast].hourIdx[x]; if (i != null) setHour(M, i); });
+  }
+}
+function shapesFor(M) {
+  const t = M.t[S[M.mast].idx];
+  return [...(S[M.mast].bands || []), {type: 'line', xref: 'x', yref: 'paper', x0: t, x1: t, y0: 0, y1: 1, line: {color: '#257de0', width: 2}}];
+}
+
+function drawProfile(M) {
+  const T = theme(), st = S[M.mast], i = st.idx, vals = st.mode === 'corr' ? M.vc : M.v, P = permOf(M), n = M.cols.length;
+  const flaggedCols = new Set((st.byHour[i] || []).map(e => e[1]));
+  const pts = M.cols.map((c, k) => ({c, k, z: c.z, v: vals[k][i]})).filter(p => p.z != null && !p.c.allnan);
+  const main = pts.filter(p => !P[p.c.n] && p.v != null).sort((a, b) => b.z - a.z);
+  const dup = pts.filter(p => P[p.c.n] && p.v != null);
+  const missing = pts.filter(p => p.v == null);
+  const hov = p => `G${p.c.n} · ${fmtZ(p.z)}<br>${p.v == null ? 'NAN' : p.v.toFixed(2) + ' °C'}${P[p.c.n] ? ` (repeats G${P[p.c.n]})` : ''}${flaggedCols.has(p.c.n) ? '<br>flagged this hour' : ''}`;
+  const traces = [
+    {x: main.map(p => p.v), y: main.map(p => p.z), type: 'scatter', mode: 'lines+markers', name: 'sensors', text: main.map(hov), hovertemplate: '%{text}<extra></extra>',
+      line: {color: T.muted, width: 1.5}, marker: {size: 10, color: main.map(p => colorFor(p.k, n, T.dark)),
+        line: {width: main.map(p => flaggedCols.has(p.c.n) ? 3 : 1), color: main.map(p => flaggedCols.has(p.c.n) ? '#f18a59' : T.bg)}}},
+    {x: dup.map(p => p.v), y: dup.map(p => p.z), type: 'scatter', mode: 'markers', name: 'duplicate column', text: dup.map(hov), hovertemplate: '%{text}<extra></extra>',
+      marker: {size: 10, symbol: 'circle-open', color: T.muted, line: {width: 2}}},
+    {x: missing.map(() => st.xr[0]), y: missing.map(p => p.z), type: 'scatter', mode: 'markers', name: 'NAN', text: missing.map(hov), hovertemplate: '%{text}<extra></extra>',
+      marker: {size: 9, symbol: 'x-thin', color: '#f18a59', line: {width: 2, color: '#f18a59'}}}
+  ];
+  const layout = {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: {family: 'Libre Franklin, system-ui, sans-serif', color: T.ink, size: 12},
+    margin: {l: 52, r: 8, t: 6, b: 40}, showlegend: false,
+    hoverlabel: {bgcolor: T.bg, bordercolor: T.grid, font: {color: T.ink}},
+    xaxis: {title: {text: 'Temperature (°C)', font: {color: T.muted}}, range: st.xr, fixedrange: true, automargin: false, gridcolor: T.grid, zerolinecolor: T.muted, tickfont: {color: T.muted}},
+    yaxis: {title: {text: 'Expected depth (m)', font: {color: T.muted}}, range: st.yr, fixedrange: true, automargin: false, gridcolor: T.grid, zeroline: false, tickfont: {color: T.muted}}
+  };
+  Plotly.react(document.getElementById('profile-' + M.mast), traces, layout, {responsive: true, displaylogo: false, displayModeBar: false});
+}
+
+function setHour(M, i) {
+  const st = S[M.mast]; st.idx = Math.max(0, Math.min(M.t.length - 1, i));
+  const card = document.getElementById('card-' + M.mast);
+  card.querySelector('.slider').value = st.idx;
+  card.querySelector('.when').textContent = M.t[st.idx] + ' (logger time)';
+  const f = st.atHour[st.idx];
+  card.querySelector('.flag').innerHTML = f ? '<b>Flagged:</b> ' + f.map(esc).join('; ') : 'No problem flagged in this hour.';
+  drawProfile(M);
+  if (drawn[M.mast]) Plotly.relayout(document.getElementById('chart-' + M.mast), {shapes: shapesFor(M)});
+}
+function stepFlag(M, dir) {
+  const st = S[M.mast], hs = st.flagged;
+  const j = dir > 0 ? hs.find(h => h > st.idx) : [...hs].reverse().find(h => h < st.idx);
+  if (j != null) setHour(M, j);
+}
+
+function show(mast) {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.m === mast));
+  for (const p of document.querySelectorAll('.panel')) p.hidden = p.dataset.m !== mast;
+  const M = DATA.masts.find(x => x.mast === mast);
+  if (!drawn[mast]) { drawSeries(M); drawn[mast] = true; setHour(M, S[mast].idx); }
+  else { Plotly.Plots.resize(document.getElementById('chart-' + mast)); Plotly.Plots.resize(document.getElementById('profile-' + mast)); }
+  try { localStorage.setItem('v0p1-tab', mast); } catch (e) {}
+}
+
+function prep(M) {
+  const atHour = {}, byHour = {};
+  for (const e of M.events) { (atHour[e[0]] ||= []).push(e[2]); (byHour[e[0]] ||= []).push(e); }
+  const hourIdx = {}; M.t.forEach((t, i) => { hourIdx[t] = i; });
+  let lo = Infinity, hi = -Infinity;
+  for (const arr of [M.v, M.vc]) for (const col of arr) for (const x of col) if (x != null) { if (x < lo) lo = x; if (x > hi) hi = x; }
+  const zs = M.cols.map(c => c.z).filter(z => z != null);
+  const flagged = Object.keys(atHour).map(Number).sort((a, b) => a - b);
+  S[M.mast] = {idx: flagged.length ? flagged[0] : 0, mode: 'corr', atHour, byHour, hourIdx, flagged,
+    xr: [Math.floor(lo) - 0.5, Math.ceil(hi) + 0.5], yr: [Math.min(...zs) - 0.25, 0.1]};
+}
+
+function build() {
+  DATA.masts.forEach(prep);
+  document.getElementById('tabs').innerHTML = DATA.masts.map(M =>
+    `<button role="tab" id="tab-${esc(M.mast)}" data-m="${esc(M.mast)}" aria-controls="panel-${esc(M.mast)}">Mast ${esc(M.mast.slice(1))}</button>`).join('');
+  document.getElementById('panels').innerHTML = DATA.masts.map(M => {
+    const hrs = new Set(M.events.map(e => e[0])).size, C = M.corrected, m = esc(M.mast);
+    const rule = [C.copy_rows ? `<p><b>${C.copy_rows} records corrected:</b> ${esc(RULES.copy)}</p>` : '', C.shift_rows ? `<p><b>${C.shift_rows} records corrected:</b> ${esc(RULES.shift)}</p>` : ''].join('');
+    const nan = M.cols.filter(c => c.allnan).map(c => 'G' + c.n).join(', ');
+    return `<section class="panel" role="tabpanel" id="panel-${m}" data-m="${m}" aria-labelledby="tab-${m}" hidden>
+      <p class="muted">${esc(M.station)} · ${esc(M.file)} · ${esc(M.logger)} · borehole ${esc(M.borehole)} · ${esc(M.t[0])} to ${esc(M.t[M.t.length - 1])} (logger time)</p>
+      <div class="facts"><span><b>${M.n}</b> hourly records</span><span><b>${hrs}</b> hours with a confirmed problem in <b>${M.spans.length}</b> stretches</span>
+        <span>corrected file: <b>${esc(C.file)}</b></span>${nan ? `<span>all NAN: <b>${esc(nan)}</b></span>` : ''}</div>
+      ${rule}
+      <div class="grid">
+        <div class="chart" id="chart-${m}"></div>
+        <aside class="card" id="card-${m}" aria-label="Temperature profile">
+          <h3>Temperature profile</h3>
+          <p class="when"></p>
+          <div class="seg" role="group" aria-label="Data shown in the profile">
+            <button type="button" data-mode="raw" aria-pressed="false">Original</button><button type="button" data-mode="corr" aria-pressed="true">Corrected</button>
+          </div>
+          <p class="flag"></p>
+          <div class="profile" id="profile-${m}"></div>
+          <input class="slider" type="range" min="0" max="${M.t.length - 1}" step="1" value="0" aria-label="Hour shown in the profile">
+          <div class="steps">
+            <button type="button" data-step="flag-1">◂ flagged</button><button type="button" data-step="-1">◂ hour</button>
+            <button type="button" data-step="1">hour ▸</button><button type="button" data-step="flag1">flagged ▸</button>
+          </div>
+          <p class="muted" style="margin-top:8px">Filled dots: one per sensor position, joined by depth; an orange ring marks a column flagged in this hour. Open circles: the duplicate columns (G8, G9). Orange ×: NAN at that depth.</p>
+        </aside>
+      </div>
+      <details><summary>The ${M.spans.length} stretches, with what was found</summary><div class="scroll"><table>
+        <thead><tr><th>From</th><th>To</th><th>Hours</th><th>Found (hours)</th></tr></thead><tbody>
+        ${M.spans.map(s => `<tr><td class="t">${esc(s.from)}</td><td class="t">${esc(s.to)}</td><td class="n">${s.hours}</td><td>${esc(s.what)}</td></tr>`).join('')}
+      </tbody></table></div></details></section>`;
+  }).join('');
+  for (const M of DATA.masts) {
+    const card = document.getElementById('card-' + M.mast);
+    card.querySelector('.slider').addEventListener('input', e => setHour(M, Number(e.target.value)));
+    for (const b of card.querySelectorAll('.seg button')) b.addEventListener('click', () => {
+      S[M.mast].mode = b.dataset.mode;
+      for (const o of card.querySelectorAll('.seg button')) o.setAttribute('aria-pressed', String(o === b));
+      drawProfile(M);
+    });
+    for (const b of card.querySelectorAll('.steps button')) b.addEventListener('click', () => {
+      const s = b.dataset.step;
+      if (s === 'flag1') stepFlag(M, 1); else if (s === 'flag-1') stepFlag(M, -1); else setHour(M, S[M.mast].idx + Number(s));
+    });
+  }
+  const tabs = [...document.querySelectorAll('.tabs button')];
+  tabs.forEach((b, i) => {
+    b.addEventListener('click', () => show(b.dataset.m));
+    b.addEventListener('keydown', e => {
+      const j = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i + tabs.length - 1) % tabs.length : -1;
+      if (j >= 0) { tabs[j].focus(); show(tabs[j].dataset.m); }
+    });
+  });
+  let first = DATA.masts[0].mast;
+  try { const s = localStorage.getItem('v0p1-tab'); if (DATA.masts.some(M => M.mast === s)) first = s; } catch (e) {}
+  show(first);
+}
+
+function redrawAll() { drawn = {}; const cur = document.querySelector('.tabs button[aria-selected=true]'); if (cur) show(cur.dataset.m); }
+fetch('data.json').then(r => r.json()).then(d => { DATA = d; document.getElementById('status').remove(); build(); })
+  .catch(e => { document.getElementById('status').textContent = 'The data file could not be loaded: ' + e.message; });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => DATA && redrawAll());
+new MutationObserver(() => DATA && redrawAll()).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+}
+</script>
+</body>
+</html>
