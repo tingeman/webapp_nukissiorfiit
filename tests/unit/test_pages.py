@@ -1,7 +1,7 @@
-"""Unit tests of the two pages on one Flask server: the classic page (app/app.py, /app/nuki/)
-and the phase 2 page (app/v2/, /app/nuki/v2/), with Flask's test client (no gunicorn, no
-API call: neither page's layout requests data). Each test's docstring is its name in the
-test output ("unit: pages: <docstring>")."""
+"""Unit tests of the page (app/v2/) at /app/nuki/ on the Flask server of app/app.py and of the
+301 redirects from the old /app/nuki/v2/ URLs, with Flask's test client (no gunicorn, no API
+call: the layout requests no data). Each test's docstring is its name in the test output
+("unit: pages: <docstring>")."""
 import json
 import re
 import unittest
@@ -12,6 +12,7 @@ from dash import _callback
 
 import app  # noqa: E402
 import v2  # noqa: E402
+from v2 import texts  # noqa: E402
 
 
 def dash_config(body):
@@ -55,71 +56,112 @@ class PagesTest(unittest.TestCase):
         r = self.client.get(path)
         return r.status_code, r.get_data(as_text=True)
 
-    def links(self, prefix):
-        status, body = self.get(prefix + "_dash-layout")
-        self.assertEqual(status, 200, body[:300])
-        return {c["props"].get("id"): c["props"] for c in components(json.loads(body)) if c.get("type") == "A"}
-
-    def test_classic_page(self):
-        """GET /app/nuki/ answers 200 with the classic Dash page and the "Try the new page" link to /app/nuki/v2/"""
+    def test_page(self):
+        """GET /app/nuki/ answers 200 with the Dash page (v2 layout ids, H1, badge), no classic link"""
         status, body = self.get("/app/nuki/")
         self.assertEqual(status, 200, body[:300])
         self.assertEqual(dash_config(body).get("requests_pathname_prefix"), "/app/nuki/")
-        link = self.links("/app/nuki/").get("v2-link")
-        self.assertIsNotNone(link)
-        self.assertEqual(link["href"], "/app/nuki/v2/")
-        self.assertEqual(link["children"], "Try the new page (in development)")
-
-    def test_v2_page(self):
-        """GET /app/nuki/v2/ answers 200 with the phase 2 Dash page, the classic title, a badge and the "Back to the classic page" link"""
-        status, body = self.get("/app/nuki/v2/")
+        status, body = self.get("/app/nuki/_dash-layout")
         self.assertEqual(status, 200, body[:300])
-        self.assertEqual(dash_config(body).get("requests_pathname_prefix"), "/app/nuki/v2/")
-        link = self.links("/app/nuki/v2/").get("classic-link")
-        self.assertIsNotNone(link)
-        self.assertEqual(link["href"], "/app/nuki/")
-        self.assertEqual(link["children"], "Back to the classic page")
-        status, body = self.get("/app/nuki/v2/_dash-layout")
         tree = list(components(json.loads(body)))
-        h1 = [c["props"]["children"] for c in tree if c.get("type") == "H1"]
-        classic_h1 = [c.children for c in app.app.layout._traverse() if type(c).__name__ == "H1"]
-        self.assertEqual(h1, classic_h1)
+        ids = {c["props"].get("id") for c in tree}
+        for cid in ("url", "masts", "mast", "logger", "period", "data-graph", "profile-graph",
+                    "download-card"):
+            self.assertIn(cid, ids)
+        self.assertNotIn("classic-link", ids)
+        self.assertEqual([c["props"]["children"] for c in tree if c.get("type") == "H1"], [texts.TITLE])
         self.assertIn("Badge", [c.get("type") for c in tree])
 
-    def test_v2_app_on_classic_server(self):
-        """the phase 2 app is a second Dash instance on the classic page's Flask server"""
-        self.assertIsNot(app.v2_app, app.app)
-        self.assertIs(app.v2_app.server, app.server)
-        self.assertEqual(v2.URL_PREFIX, "/app/nuki/v2/")
+    def test_page_text_without_classic(self):
+        """the page's texts mention no classic page"""
+        for name in dir(texts):
+            value = getattr(texts, name)
+            if isinstance(value, str):
+                self.assertNotIn("classic", value.lower(), name)
 
-    def test_callbacks_apart(self):
-        """each page's callbacks are on its own Dash app only (no global dash.callback): outputs like graph.children only on the classic app"""
-        # Dash copies global callbacks into an app on the first request; make sure it happened
+    def test_healthcheck_path(self):
+        """the Docker healthcheck path /app/nuki/ answers 200"""
         self.assertEqual(self.get("/app/nuki/")[0], 200)
-        self.assertEqual(self.get("/app/nuki/v2/")[0], 200)
+
+    def test_dash_callback_endpoint(self):
+        """Dash answers under /app/nuki/: _dash-dependencies lists the callbacks, _dash-update-component is routed (not the redirect catch-all)"""
+        r = self.client.get("/app/nuki/_dash-dependencies")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json())
+        r = self.client.post("/app/nuki/_dash-update-component", json={})
+        self.assertNotIn(r.status_code, (301, 302, 404, 405))
+
+    def test_app_on_server(self):
+        """the Dash app is on app.server, under /app/nuki/"""
+        self.assertIs(app.v2_app.server, app.server)
+        self.assertEqual(v2.URL_PREFIX, "/app/nuki/")
+        self.assertEqual(v2.REVIEW_URL, "/app/nuki/v0p1-review/")
+
+    def test_callbacks(self):
+        """the callbacks are on the app only (no global dash.callback) and every id they use is in the layout"""
+        self.assertEqual(self.get("/app/nuki/")[0], 200)   # Dash copies global callbacks on the first request
         self.assertEqual(_callback.GLOBAL_CALLBACK_MAP, {})
         self.assertEqual(_callback.GLOBAL_CALLBACK_LIST, [])
-        classic, new = app.app.callback_map, app.v2_app.callback_map
-        self.assertIn("..graph.children...table.rowData...table.columnDefs..", classic)
-        self.assertEqual(len(classic), 4)
-        self.assertFalse([k for k in new if "graph.children" in k or "catalogue" in k], new.keys())
-        # every id a callback uses is in the layout of its own app
-        self.assertLessEqual(callback_ids(app.app), layout_ids(app.app))
         self.assertLessEqual(callback_ids(app.v2_app), layout_ids(app.v2_app))
-        # each app's callbacks are its own functions (both pages may use ids like "logger", so
-        # equal keys alone do not mean a callback was copied over)
-        self.assertEqual({cb["callback"].__module__ for cb in classic.values()}, {"app"})
         # (the v2 profile is drawn by a clientside callback: no Python function, T16)
-        self.assertEqual({cb["callback"].__module__ for cb in new.values() if "callback" in cb}, {"v2.callbacks"})
+        self.assertEqual({cb["callback"].__module__ for cb in app.v2_app.callback_map.values()
+                          if "callback" in cb}, {"v2.callbacks"})
 
     def test_no_global_callback_decorator(self):
         """app.py and app/v2/ register callbacks with app.callback, never the global dash.callback"""
-        # Dash copies global callbacks into the first app that sets itself up (today the
-        # classic one, whatever the path of the first request): fragile with two apps.
         files = [support.APP_DIR / "app.py"] + sorted((support.APP_DIR / "v2").glob("*.py"))
         pattern = re.compile(r"^\s*@(dash\.)?callback\b|^\s*from dash import .*\bcallback\b", re.M)
         for path in files:
             self.assertIsNone(pattern.search(path.read_text(encoding="utf-8")), path)
+
+
+class RedirectTest(unittest.TestCase):
+    """The old /app/nuki/v2/ URLs answer 301; the Flask rules win over Dash's catch-all."""
+
+    def setUp(self):
+        self.client = app.server.test_client()
+
+    def assertMoved(self, path, target):
+        r = self.client.get(path)
+        self.assertEqual(r.status_code, 301, path)
+        self.assertEqual(r.headers["Location"].replace("http://localhost", ""), target, path)
+
+    def test_page(self):
+        """/app/nuki/v2 and /app/nuki/v2/ answer 301 to /app/nuki/"""
+        self.assertMoved("/app/nuki/v2", "/app/nuki/")
+        self.assertMoved("/app/nuki/v2/", "/app/nuki/")
+
+    def test_review(self):
+        """/app/nuki/v2/v0p1-review (with and without slash) and its files answer 301 to the same path under /app/nuki/"""
+        self.assertMoved("/app/nuki/v2/v0p1-review", "/app/nuki/v0p1-review/")
+        self.assertMoved("/app/nuki/v2/v0p1-review/", "/app/nuki/v0p1-review/")
+        for name in ("data.json", "plotly.min.js", "index.html"):
+            self.assertMoved("/app/nuki/v2/v0p1-review/" + name, "/app/nuki/v0p1-review/" + name)
+
+    def test_other_paths(self):
+        """any other /app/nuki/v2/... path answers 301 to /app/nuki/, except Dash-internal ones (404)"""
+        self.assertMoved("/app/nuki/v2/whatever", "/app/nuki/")
+        self.assertMoved("/app/nuki/v2/a/b", "/app/nuki/")
+        for path in ("_dash-layout", "_dash-dependencies", "assets/style.css"):
+            self.assertEqual(self.client.get("/app/nuki/v2/" + path).status_code, 404, path)
+
+    def test_redirects_are_not_followed_to_old_page(self):
+        """following the redirects ends at 200 pages (the Dash page, the review page's data)"""
+        self.assertEqual(self.client.get("/app/nuki/v2/", follow_redirects=True).status_code, 200)
+        r = self.client.get("/app/nuki/v2/v0p1-review/data.json", follow_redirects=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content_type.split(";")[0], "application/json")
+
+    def test_new_review_path(self):
+        """/app/nuki/v0p1-review/ serves index.html, data.json and plotly.min.js; other names give 404"""
+        r = self.client.get("/app/nuki/v0p1-review/")
+        self.assertEqual((r.status_code, r.content_type.split(";")[0]), (200, "text/html"))
+        self.assertEqual(self.client.get("/app/nuki/v0p1-review/data.json").status_code, 200)
+        self.assertEqual(self.client.get("/app/nuki/v0p1-review/plotly.min.js").status_code, 200)
+        self.assertEqual(self.client.get("/app/nuki/v0p1-review/README.txt").status_code, 404)
+        r = self.client.get("/app/nuki/v0p1-review")
+        self.assertEqual(r.status_code, 301)
+        self.assertTrue(r.headers["Location"].endswith("/app/nuki/v0p1-review/"))
 
 
 if __name__ == "__main__":

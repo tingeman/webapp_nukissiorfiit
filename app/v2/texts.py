@@ -5,19 +5,16 @@ templates double the braces of their own %{...} fields.
 """
 
 # ---- page -----------------------------------------------------------------------------------
-# same H1 as the classic page (app.py)
 TITLE = "Structural Health Monitoring Power Line Masts Kangerluarsuk Ungalleq"
-PAGE_TITLE = "Nukissiorfiit masts (new page)"
+PAGE_TITLE = "Nukissiorfiit masts"
 SUBTITLE = "Nukissiorfiit monitoring stations · DTU Sustain"
-BADGE = "New page (in development)"
+BADGE = "In development"
 INTRO = ("This page is under development. It shows the data of the Nukissiorfiit "
-         "monitoring stations in a new layout. Until it is finished, the classic page "
-         "remains available.")
+         "monitoring stations.")
 V0P1_NOTE = ("Note: ground temperatures of Masts 6, 7 and 9 from September–October 2026 were "
              "logged with a program version (V0.1) that put some values in the wrong column. "
              "They were corrected before being stored;")
 V0P1_LINK = "see how."
-BACK_LINK = "Back to the classic page"
 FOOTER = ("Data: DTU Sustain monitoring database. Times are UTC; daily values are per UTC "
           "day.")
 

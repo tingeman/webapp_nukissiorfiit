@@ -13,9 +13,9 @@ Planned work is in `docs/roadmap.md`. Read it at the start of any non-trivial ch
 
 ## Code layout
 
-- `app/app.py`: the Dash app (layout and callbacks). `app/config.py`: settings from env (`APP_ENV` selects `secrets/.env.<env>`).
-- `app/db_connector.py`: **all** data access. Callbacks call only its `*_async` wrappers (`asgiref.sync_to_async`); the app runs in async mode. Keep API access in this module, don't call the API from `app.py`.
-- `app/django_integration/`, `app/influx_test.py`, `app/mdb_test.py`, `app/validate_release_stage_c.py`, `submit_to_influxdb.py`: legacy from the Django ORM / InfluxDB era. Don't build on them. Removal is a TODO (`CROSS_REPO_DEV_README.md`); do it only as its own change.
+- `app/app.py`: entry point (`gunicorn app:server`): the Flask server and the mount of the Dash page. `app/v2/`: the page itself (layout, callbacks, API client, redirects from the old `/app/nuki/v2/` URLs). `app/config.py`: settings from env (`APP_ENV` selects `secrets/.env.<env>`).
+- `app/v2/api_client.py`: **all** data access (API v1 metadata and v2). Keep API access in this module; callbacks don't call the API directly.
+- `app/django_integration/`, `app/influx_test.py`, `submit_to_influxdb.py`: legacy from the Django ORM / InfluxDB era. Don't build on them. Removal is a TODO (`CROSS_REPO_DEV_README.md`); do it only as its own change.
 - `tests/`: `run.sh` (entry point), `unit/` (unittest, against `fake_api.py`), `smoke_check.py`, `fixtures/`.
 - `Dockerfile`: stages `runtime`, `dev`, `prod`. **`prod` must stay the last stage**, since releases run a plain `docker build`.
 

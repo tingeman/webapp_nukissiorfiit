@@ -90,7 +90,7 @@ class ProfileLayoutTest(unittest.TestCase):
 
     def test_js_file(self):
         """assets/profile.js is served, defines nukiDay and dash_clientside.nuki.profile, and its brackets balance (outside strings and comments)"""
-        r = app.server.test_client().get("/app/nuki/v2/assets/profile.js")
+        r = app.server.test_client().get("/app/nuki/assets/profile.js")
         self.assertEqual(r.status_code, 200)
         js = r.get_data(as_text=True)
         self.assertIn("dccFunctions.nukiDay", js)

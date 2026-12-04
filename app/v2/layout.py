@@ -1,10 +1,9 @@
 """Layout of the phase 2 page (docs/plan/PLAN_api-v2.md, T9). It makes no API call: the mast
-list is filled by a callback after the page has loaded, so GET /app/nuki/v2/ never depends on
+list is filled by a callback after the page has loaded, so GET /app/nuki/ never depends on
 the API.
 
 Component ids (used by callbacks.py and the tests):
 
-    classic-link     link back to the classic page (/app/nuki/)
     url              page location; its first render loads the mast catalogue
     masts            dcc.Store: the mast list (api_client.Client.masts()); a mast gets its
                      "loggers" (Client.mast()) when it is chosen
@@ -160,10 +159,9 @@ def cards():
     ], className="g-3 mb-3 align-items-start")
 
 
-def build(classic_url, review_url=None):
-    """The page. ``classic_url`` is the absolute path of the classic page; a plain link (full
-    page load), since the classic page is another Dash app. ``review_url``: the static review
-    page of the V0.1 corrections (note under the intro, left out when None)."""
+def build(review_url=None):
+    """The page. ``review_url``: the static review page of the V0.1 corrections (note under
+    the intro, left out when None)."""
     return html.Div([
         dcc.Location(id="url", refresh=False),
         dcc.Store(id="masts"),
@@ -172,8 +170,6 @@ def build(classic_url, review_url=None):
         html.Header(dbc.Container([
             dbc.Row([
                 dbc.Col(html.H1(texts.TITLE, className="nuki-title"), xs=12, lg=True),
-                dbc.Col(html.A(texts.BACK_LINK, id="classic-link", href=classic_url),
-                        width="auto", className="align-self-center"),
             ], className="g-2"),
             html.Div([dbc.Badge(texts.BADGE, color="warning", className="text-dark me-2"),
                       html.Span(texts.SUBTITLE, className="nuki-subtitle")]),

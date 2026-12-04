@@ -4,11 +4,15 @@ Plan: [PLAN_v2-switchover.md](PLAN_v2-switchover.md). Branch: `agent-v2-switchov
 
 ## Now
 
-Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: T1 (implementer), not started. Next: T2, T3.
+Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: T2 (implementer), not started. Next: T3.
 
 ## Done
+- T1 2026-12-04: v2 page at /app/nuki/ (app.py = server + v2 mount only), classic page, db_connector.py and two legacy scripts removed with their tests (test_app, test_db_connector); 301 redirects from /app/nuki/v2[/], /app/nuki/v2/v0p1-review[/<name>] and other /app/nuki/v2/<path> (Dash-internal old paths 404); review page at /app/nuki/v0p1-review/; texts without 'classic'/'new page'; smoke check `redirects`; full run.sh 261 passed - (this commit)
 
 ## Open questions
+
+- T1 (agent default): page title now "Nukissiorfiit masts", badge "In development", intro without "new layout" (it is the only page). Keep the badge, or drop it?
+- T1 (agent default): old Dash-internal paths under /app/nuki/v2/ (`_dash-*`, assets) answer 404, not a redirect, so a tab left open on the old page shows a callback error once and needs a reload.
 
 ## Notes for the next session
 

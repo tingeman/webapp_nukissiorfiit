@@ -3,7 +3,7 @@
 ## TODO list
 [x] Date range does not seem to go beyond 2025-01-30?? This seems to be related to session persistence. (phase 1: no date persistence, the range and its limits follow the logger; checked against the local backend 2026-11-15)
 [x] Filtering of data should include all datapoints on the last date of th  e daterange 
-[x] New graph with temperature as a function of depth. A slider should allow user to iterate through the entire date range. Should plot the daily average at each sensor depth. (phase 2 page, `/app/nuki/v2/`: profile with day slider)
+[x] New graph with temperature as a function of depth. A slider should allow user to iterate through the entire date range. Should plot the daily average at each sensor depth. (`/app/nuki/`: profile with day slider)
 [x] Something is wrong with the table of measurements, it doesn't show timestamps (phase 2 page: the table is replaced by the Excel download, with timestamps)
 [x] Inclinations in 3 separate but linked axes, so that variations are visible (individual scales) (phase 2 page: one row per inclination angle, own y scale, linked x axes)
 [] Map insert with location of station (grab location from station table in database) (roadmap R6)
@@ -15,7 +15,7 @@
 
 ## Notes
 - ***2025-08-29:*** Required packages in requirements.txt are not version number locked. An automatic rebuild in connection with an ansible relaunch of the server, must have caused upgrading of some packages that introduced new behavior. The app now by default runs in async mode, which is incompatible with calls to the Django ORM. Fixed by wrapping all calls to `db_connector` functions that access the Django ORM with a call to `asgiref.sync.sync_to_async()`. This problem stresses the need to keep all Django ORM access separate in the `db_connector` module, for better mainainability.
-- ***2026-11-15:*** The app is being moved from the monitoring_db API v1 to v2 (docs/plan/PLAN_api-v2.md). Phase 1 keeps the page and adds a logger selector (Tekbox / Campbell CR350 per mast); a new page will be developed side by side at /app/nuki/v2/.
+- ***2026-11-15:*** The app is being moved from the monitoring_db API v1 to v2 (docs/plan/PLAN_api-v2.md). Phase 1 keeps the page and adds a logger selector (Tekbox / Campbell CR350 per mast); a new page will be developed side by side at /app/nuki/v2/ (since the switch-over it is served at /app/nuki/ and the classic page is gone; /app/nuki/v2/ redirects).
 
 ## Release build and tests
 
@@ -81,12 +81,11 @@ docker build --target dev -t webapp_nuki:dev .                    # or build the
   `/app/secrets/.env.development`); docker creates the empty mount point `app/secrets/` in
   the checkout, which git ignores.
 
-## Phase 2 page (`/app/nuki/v2/`)
+## The page (`/app/nuki/`)
 
-The new page runs side by side with the classic page at `/app/nuki/` (links both ways in
-the headers). Both are served by the same gunicorn process; the classic page is unchanged
-except for its logger selector (phase 1). The new page replaces the classic one at
-`/app/nuki/` at the switch-over (PLAN_api-v2.md, T15). Design: `docs/plan/PLAN_api-v2.md`
+The page is served at `/app/nuki/`; the classic page and its API v1 code were removed at the
+switch-over (PLAN_v2-switchover.md). The old URLs under `/app/nuki/v2/` answer 301 to the new
+ones, and the V0.1 review page is at `/app/nuki/v0p1-review/`. Design: `docs/plan/PLAN_api-v2.md`
 ("Phase 2 design").
 
 What it shows:
@@ -137,7 +136,7 @@ Module map of `app/v2/`:
 
 ## Third-party files
 
-- `app/v2/assets/bootstrap.min.css` (phase 2 page, `/app/nuki/v2/`): Bootstrap **5.3.8**,
+- `app/v2/assets/bootstrap.min.css` (`/app/nuki/`): Bootstrap **5.3.8**,
   unchanged, copied byte for byte from webapp_grl_tsp `app/assets/bootstrap.min.css`, which
   was downloaded from `https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css`
   (2026-11-10, 232111 bytes, MIT licence in its header). Integrity
@@ -146,7 +145,7 @@ Module map of `app/v2/`:
   `d85327d99c7a3ee1f9b5d0500d1370acea3ad2db39c163c2f51f232baedbdede` (equal to jsDelivr's
   package listing and to webapp_grl_tsp's copy; a unit test checks it). `.gitattributes`
   keeps it byte-identical (`-text`). Served by the phase 2 Dash app itself under
-  `/app/nuki/v2/assets/`, so the page needs no CDN; the classic page does not load it. To
+  `/app/nuki/assets/`, so the page needs no CDN. To
   update: take the new file from webapp_grl_tsp (or download it and check its hash against
   the published SRI), replace the file and update this paragraph, the hash in
   `tests/unit/test_v2_page.py` and `app/v2/assets/style.css`'s header.

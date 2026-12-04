@@ -1,11 +1,11 @@
-"""Phase 2 ("new") page of webapp_nuki, at /app/nuki/v2/ (docs/plan/PLAN_api-v2.md, T7 on).
+"""The page of webapp_nuki, at /app/nuki/ (docs/plan/PLAN_api-v2.md, T7 on; PLAN_v2-switchover.md).
 
-A second Dash instance on the Flask server of the phase 1 ("classic") page in app.py, so both
-pages run in the same gunicorn process: ``app.py`` calls ``create_app(server)`` once, after
-its own Dash app is defined. The two instances have separate layouts, component ids and
-callback maps. Callbacks are registered with ``app.callback`` on this instance only (see
-callbacks.py), never with the global ``dash.callback``: Dash copies global callbacks into the
-first app that sets itself up (on the first request to the server, whatever its path).
+``app.py`` calls ``create_app(server)`` once on its Flask server. Callbacks are registered
+with ``app.callback`` on this instance only (see callbacks.py), never with the global
+``dash.callback``: Dash copies global callbacks into the first app that sets itself up.
+
+The old URLs under /app/nuki/v2/ (the page was served there until the switch-over) answer 301
+to the new ones (add_legacy_redirects).
 
 The package is imported as ``v2`` (app/ is the module root: WORKDIR /app in the image, /app on
 sys.path in the unit tests). Its modules import each other relatively, so their names
@@ -13,8 +13,7 @@ sys.path in the unit tests). Its modules import each other relatively, so their 
 
 Static files: app/v2/assets/ (Bootstrap 5.3.8 CSS, vendored, style.css, and profile.js,
 the date tooltip of the profile's day slider), served by this
-Dash app only, under /app/nuki/v2/assets/ (the classic app's assets folder is app/assets/,
-which does not exist, so the classic page is unaffected). plotly.js and the Dash renderer
+Dash app only, under /app/nuki/assets/. plotly.js and the Dash renderer
 come from the installed packages (serve_locally): the page loads nothing from a third-party
 server.
 
@@ -28,8 +27,8 @@ from flask import abort, redirect, send_from_directory
 
 from . import api_client, callbacks, layout, texts
 
-URL_PREFIX = "/app/nuki/v2/"
-CLASSIC_URL = "/app/nuki/"
+URL_PREFIX = "/app/nuki/"
+OLD_PREFIX = "/app/nuki/v2/"      # served the page before the switch-over; redirects only
 ASSETS = Path(__file__).resolve().parent / "assets"
 REVIEW_URL = URL_PREFIX + "v0p1-review/"
 REVIEW_DIR = Path(__file__).resolve().parent / "v0p1_review"
@@ -57,6 +56,33 @@ def add_review_page(server):
     server.add_url_rule(REVIEW_URL + "<path:name>", "v0p1_review_file", review_file)
 
 
+def add_legacy_redirects(server):
+    """301 from the old /app/nuki/v2/ URLs: the page (with and without the slash) and the
+    review page with its files go to the same place under URL_PREFIX; any other path under
+    /app/nuki/v2/ goes to the page, except Dash-internal paths (``_dash-*``, ``_reload-hash``,
+    ``_favicon.ico``, ``assets/``), which nothing links to any more. Flask rules, so they
+    take precedence over Dash's catch-all route, which is a different (less specific) rule."""
+    old_review = OLD_PREFIX + "v0p1-review/"
+
+    def to_page():
+        return redirect(URL_PREFIX, 301)
+
+    def to_review(name=""):
+        return redirect(REVIEW_URL + name, 301)
+
+    def to_page_catch_all(name):
+        if name.startswith(("_dash-", "_reload-hash", "_favicon", "assets/")):
+            abort(404)
+        return redirect(URL_PREFIX, 301)
+
+    server.add_url_rule(OLD_PREFIX.rstrip("/"), "legacy_v2_page_noslash", to_page)
+    server.add_url_rule(OLD_PREFIX, "legacy_v2_page", to_page)
+    server.add_url_rule(old_review.rstrip("/"), "legacy_v2_review_noslash", to_review)
+    server.add_url_rule(old_review, "legacy_v2_review", to_review)
+    server.add_url_rule(old_review + "<path:name>", "legacy_v2_review_file", to_review)
+    server.add_url_rule(OLD_PREFIX + "<path:name>", "legacy_v2_other", to_page_catch_all)
+
+
 def create_app(server, client: api_client.Client | None = None) -> Dash:
     """The phase 2 Dash app on the given Flask server, under URL_PREFIX. ``client``: the API
     client (default: one from config.settings)."""
@@ -75,6 +101,7 @@ def create_app(server, client: api_client.Client | None = None) -> Dash:
         meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
     )
     add_review_page(server)
-    dash_app.layout = layout.build(CLASSIC_URL, REVIEW_URL)
+    add_legacy_redirects(server)
+    dash_app.layout = layout.build(REVIEW_URL)
     callbacks.register(dash_app, client)
     return dash_app

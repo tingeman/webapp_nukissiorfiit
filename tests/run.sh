@@ -9,10 +9,9 @@
 # checkout of the release ref and writes no bundle unless it exits 0. Works under bash on
 # Linux and WSL, and from Git Bash on Windows (Docker Desktop). Three layers:
 #
-# * unit tests (tests/unit/test_*.py, names "unit: <module>: <description>"): app/db_connector.py
-#   (request building, date normalisation, error mapping 404/400/504/500, JSON -> DataFrame,
-#   the async wrappers), the page's helpers and callbacks in app/app.py, and the phase 2 page
-#   (app/v2/: API client, layout, callbacks, figures, assets), with the standard
+# * unit tests (tests/unit/test_*.py, names "unit: <module>: <description>"): the page
+#   (app/v2/: API client, layout, callbacks, figures, assets, the redirects from the old
+#   /app/nuki/v2/ URLs), with the standard
 #   library's unittest, against the stub monitoring_db
 #   API (tests/fake_api.py, fixtures in tests/fixtures/) on 127.0.0.1. All of them run in ONE
 #   container of the image (--network none, as the image's user) through
@@ -26,8 +25,8 @@
 #   an unreachable INFLUXDB_URL on a private --internal network, with the stub API (run with
 #   the image's python) as the backend in the production URL form
 #   (http://<host>/mdb/api/v1). It must become healthy (its own HEALTHCHECK), answer 200 on
-#   /app/nuki/ and on /app/nuki/v2/ (the phase 2 page, app/v2/), and the Dash callbacks (mast
-#   list, loggers, date range, data) of the classic page and of the phase 2 page (masts,
+#   /app/nuki/, redirect /app/nuki/v2/... (301) to the new paths, serve the review page, and
+#   the Dash callbacks of the page (masts,
 #   loggers, period, Daily and Full figure, zoom, the Excel download) must return the masts,
 #   loggers, figures and the workbook built from the stub data (tests/smoke_check.py, run in
 #   the container). One app container
@@ -301,8 +300,7 @@ app_setup() {
       emit pid1 sh -c "tr \"\\0\" \" \" < /proc/1/cmdline"
       emit pid1uid stat -c %u /proc/1
       emit index python /tests/smoke_check.py index
-      emit v2index python /tests/smoke_check.py v2index
-      emit callback python /tests/smoke_check.py callback
+      emit redirects python /tests/smoke_check.py redirects
       emit v2callback python /tests/smoke_check.py v2callback
       emit v2download python /tests/smoke_check.py v2download' 2>&1 || true
     docker logs "$APP" 2>&1 | sed 's/^/log.out /'
@@ -329,14 +327,9 @@ t_smoke_index() {
   expect "GET /app/nuki/ (${F[app.index.out]:-})" "${F[app.index.rc]:-}" "0"
 }
 
-t_smoke_v2_index() {
+t_smoke_redirects() {
   need_app
-  expect "GET /app/nuki/v2/ (${F[app.v2index.out]:-})" "${F[app.v2index.rc]:-}" "0"
-}
-
-t_smoke_callback() {
-  need_app
-  expect "callback (${F[app.callback.out]:-})" "${F[app.callback.rc]:-}" "0"
+  expect "redirects (${F[app.redirects.out]:-})" "${F[app.redirects.rc]:-}" "0"
 }
 
 t_smoke_v2_callback() {
@@ -392,10 +385,9 @@ needs app
 add_test --slow "smoke: app with unreachable InfluxDB starts and becomes healthy" t_smoke_healthy
 add_test --slow "smoke: gunicorn is PID 1 as uid 30000, without --reload" t_smoke_process
 add_test --slow "smoke: GET /app/nuki/ returns 200 with the Dash page" t_smoke_index
-add_test --slow "smoke: GET /app/nuki/v2/ returns 200 with the phase 2 Dash page" t_smoke_v2_index
-add_test --slow "smoke: Dash callbacks return the masts, loggers, figures and table built from the stub API data" t_smoke_callback
-add_test --slow "smoke: phase 2 page callbacks return the masts, loggers, period, Daily and Full figures and a zoom patch from the stub API data" t_smoke_v2_callback
-add_test --slow "smoke: phase 2 download of Mast 6, All loggers, returns an xlsx that opens with the Info, full and daily sheets" t_smoke_v2_download
+add_test --slow "smoke: /app/nuki/v2/... answers 301 to /app/nuki/..., the review page is served at /app/nuki/v0p1-review/" t_smoke_redirects
+add_test --slow "smoke: page callbacks return the masts, loggers, period, Daily and Full figures and a zoom patch from the stub API data" t_smoke_v2_callback
+add_test --slow "smoke: download of Mast 6, All loggers, returns an xlsx that opens with the Info, full and daily sheets" t_smoke_v2_download
 add_test --slow "smoke: app log has no traceback or data error" t_smoke_log
 
 # Selection: one grep over all names (line numbers of the matching names)

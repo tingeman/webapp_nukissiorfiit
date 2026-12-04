@@ -9,8 +9,8 @@ without a rebuild.
 
 Every test gets its own stub API (tests/fake_api.py) on 127.0.0.1 in a thread, and the
 backend settings of the app pointed at it (root URL form, .../mdb; self.v1_url is the
-production form .../mdb/api/v1), with no retries and no backoff unless a test sets them, and
-the connector's metadata caches emptied. No test depends on another.
+production form .../mdb/api/v1), with no retries and no backoff unless a test sets them. No
+test depends on another.
 """
 import os
 import socket
@@ -27,7 +27,6 @@ for p in (str(TESTS_DIR), str(APP_DIR)):
         sys.path.insert(0, p)
 
 import config  # noqa: E402
-import db_connector  # noqa: E402
 import fake_api  # noqa: E402
 
 FIXTURES = TESTS_DIR / "fixtures"
@@ -53,8 +52,6 @@ class ApiTestCase(unittest.TestCase):
             backend_api_max_parallel=2,
             backend_api_raw_chunk_years=1,
         )
-        db_connector.clear_caches()
-        self.addCleanup(db_connector.clear_caches)
 
     def set_settings(self, **values):
         for key, value in values.items():

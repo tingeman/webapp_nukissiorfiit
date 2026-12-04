@@ -16,7 +16,7 @@ from flask import Flask
 
 from support import APP_DIR, ApiTestCase, ManualThreads, config, fake_api
 
-import app  # noqa: E402  (the production server with both pages)
+import app  # noqa: E402  (the production server)
 import v2  # noqa: E402
 from v2 import api_client, callbacks, figures, texts  # noqa: E402
 from v2.api_client import Client  # noqa: E402
@@ -157,7 +157,7 @@ class LayoutTest(unittest.TestCase):
 
     def test_ids(self):
         """the v2 layout has the selectors, the store, the info line, the message and the figure"""
-        for cid in ("classic-link", "url", "masts", "masts-message", "mast", "logger", "period",
+        for cid in ("url", "masts", "masts-message", "mast", "logger", "period",
                     "resolution", "message", "info", "data-graph", "view", "profile", "profile-note",
                     "profile-body", "profile-day", "profile-envelope", "profile-label", "profile-graph",
                     "profile-card", "download-card", "data-heading"):
@@ -257,7 +257,7 @@ class ReviewPageTest(unittest.TestCase):
         self.url = v2.URL_PREFIX + "v0p1-review/"
 
     def test_index(self):
-        """GET /app/nuki/v2/v0p1-review/ is the static review page (200, text/html, its title)"""
+        """GET /app/nuki/v0p1-review/ is the static review page (200, text/html, its title)"""
         r = self.http.get(self.url)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.content_type.startswith("text/html"))
@@ -280,7 +280,7 @@ class ReviewPageTest(unittest.TestCase):
         """the path without the trailing slash redirects to the one with it (relative URLs then work)"""
         r = self.http.get(v2.URL_PREFIX + "v0p1-review")
         self.assertIn(r.status_code, (301, 308))
-        self.assertTrue(r.headers["Location"].endswith("/app/nuki/v2/v0p1-review/"))
+        self.assertTrue(r.headers["Location"].endswith("/app/nuki/v0p1-review/"))
 
     def test_other_files_404(self):
         """unknown files, the folder's README and path traversal attempts give 404"""
@@ -296,7 +296,7 @@ class ReviewPageTest(unittest.TestCase):
     def test_note_links_to_it(self):
         """the V2 layout has the V0.1 note under the intro, with a link to the review page"""
         by_id = {c.id: c for c in app.v2_app.layout._traverse() if getattr(c, "id", None)}
-        self.assertEqual(by_id["v0p1-review-link"].href, "/app/nuki/v2/v0p1-review/")
+        self.assertEqual(by_id["v0p1-review-link"].href, "/app/nuki/v0p1-review/")
         self.assertEqual(by_id["v0p1-review-link"].children, texts.V0P1_LINK)
         self.assertIn(texts.V0P1_NOTE, by_id["v0p1-note"].children)
         self.assertIn("Masts 6, 7 and 9", texts.V0P1_NOTE)
@@ -319,12 +319,12 @@ class AssetsTest(unittest.TestCase):
         self.assertIn(b"Bootstrap  v5.3.8", data[:200])
 
     def test_v2_serves_its_assets(self):
-        """GET /app/nuki/v2/ links its bootstrap.min.css and style.css, served from app/v2/assets/"""
+        """GET /app/nuki/ links its bootstrap.min.css and style.css, served from app/v2/assets/"""
         status, body = self.get(v2.URL_PREFIX)
         self.assertEqual(status, 200)
         html_ = body.decode()
         for name in ("bootstrap.min.css", "style.css"):
-            self.assertRegex(html_, rf'href="/app/nuki/v2/assets/{re.escape(name)}(\?m=[0-9.]+)?"')
+            self.assertRegex(html_, rf'href="/app/nuki/assets/{re.escape(name)}(\?m=[0-9.]+)?"')
         status, css = self.get(v2.URL_PREFIX + "assets/bootstrap.min.css")
         self.assertEqual(status, 200)
         self.assertEqual(hashlib.sha256(css).hexdigest(), BOOTSTRAP_SHA256)
@@ -341,16 +341,6 @@ class AssetsTest(unittest.TestCase):
         self.assertNotRegex(m.group(1), r"https?://")
         self.assertEqual(app.v2_app.config.external_stylesheets, [])
         self.assertEqual(app.v2_app.config.external_scripts, [])
-
-    def test_classic_without_v2_css(self):
-        """the classic page /app/nuki/ loads neither the v2 CSS nor any assets file"""
-        status, body = self.get("/app/nuki/")
-        self.assertEqual(status, 200)
-        html_ = body.decode()
-        self.assertNotIn("bootstrap.min.css", html_)
-        self.assertNotIn("style.css", html_)
-        self.assertNotIn("/assets/", html_)
-        self.assertNotEqual(app.app.config.assets_folder, app.v2_app.config.assets_folder)
 
 
 # ---- selectors --------------------------------------------------------------------------------
