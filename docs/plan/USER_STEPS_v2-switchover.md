@@ -5,7 +5,7 @@ Every command block starts with a comment saying where it runs. Tick a box when 
 
 ## 1. Answer the open questions and approve the merge
 
-- [ ] Done
+- [x] Done (2026-12-04: labels and badge as they are, A1-A5 accepted, merge approved)
 
 Read **Open questions** in the status file (visible "Mast" texts, the "In development" badge, old open tabs,
 the plan's assumptions A1-A5). Then tell the orchestrator: your answers, and whether it may fast-forward

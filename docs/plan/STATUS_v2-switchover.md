@@ -4,7 +4,8 @@ Plan: [PLAN_v2-switchover.md](PLAN_v2-switchover.md). Branch: `agent-v2-switchov
 
 ## Now
 
-Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: waiting for the owner (USER_STEPS_v2-switchover.md step 1: answer Open questions, approve the ff-merge). T1-T3 done on `agent-v2-switchover` (not merged, not pushed): full run.sh 266 passed (orchestrator, 2026-12-04, after the Docker upgrade). Next after approval: ff-merge into develop/main, full suite, tag 2026.5, build_image.sh (dtu_sus_web_server), robocopy to the releases share, pin in dtu_sus_web_server releases.yml, give the owner the sha256 (step 2).
+Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Owner 2026-12-04: Mast labels as they are (station names NUKI-SIS-M*; the 'Mast' texts stay), badge kept for now, assumptions A1-A5 accepted, ff-merge approved; the orchestrator tags, builds, publishes and pins 2026.5, the owner pushes, checks the hash and deploys (USER_STEPS step 3).
+Current: release 2026.5 (USER_STEPS step 2, orchestrator).
 
 ## Done
 - T3 2026-12-04: fresh-context review (no bugs; Werkzeug ranks the static redirect rules above Dash's catch-all); fixes: exact relative Location asserted (unit + smoke), real callback payload with exact 200, describe() tests for the two-station and named-station cases, stale comments (style.css, download.py); USER_STEPS_v2-switchover.md written; full run.sh 266 passed - (this commit)
