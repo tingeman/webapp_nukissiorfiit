@@ -88,8 +88,21 @@ class PagesTest(unittest.TestCase):
         r = self.client.get("/app/nuki/_dash-dependencies")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.get_json())
-        r = self.client.post("/app/nuki/_dash-update-component", json={})
-        self.assertNotIn(r.status_code, (301, 302, 404, 405))
+        # a valid callback body (as the browser sends it) for tick_download_loggers: no API call
+        payload = {
+            "output": "..download-loggers.options...download-loggers.value...download-all.value..",
+            "outputs": [{"id": "download-loggers", "property": "options"},
+                        {"id": "download-loggers", "property": "value"},
+                        {"id": "download-all", "property": "value"}],
+            "inputs": [{"id": "masts", "property": "data", "value": []},
+                       {"id": "download-all", "property": "value", "value": False},
+                       {"id": "download-loggers", "property": "value", "value": []}],
+            "changedPropIds": ["masts.data"],
+            "state": [{"id": "mast", "property": "value", "value": "NUKI-SIS-M6"}],
+        }
+        r = self.client.post("/app/nuki/_dash-update-component", json=payload)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:500])
+        self.assertEqual(set(r.get_json()["response"]), {"download-loggers", "download-all"})
 
     def test_app_on_server(self):
         """the Dash app is on app.server, under /app/nuki/"""
@@ -124,7 +137,7 @@ class RedirectTest(unittest.TestCase):
     def assertMoved(self, path, target):
         r = self.client.get(path)
         self.assertEqual(r.status_code, 301, path)
-        self.assertEqual(r.headers["Location"].replace("http://localhost", ""), target, path)
+        self.assertEqual(r.headers["Location"], target, path)
 
     def test_page(self):
         """/app/nuki/v2 and /app/nuki/v2/ answer 301 to /app/nuki/"""

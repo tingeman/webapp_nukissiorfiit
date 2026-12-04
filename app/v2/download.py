@@ -7,7 +7,7 @@ T12). No Dash: callbacks.py calls ``export`` and sends the bytes with dcc.Downlo
     fetch(client, items, deadline)           -> [(logger, RawResult, DailyResult)]
     workbook(mast_name, from_year, to_year, selected, parts, now)  -> bytes of the .xlsx
     sheet_names(loggers)                     -> {logger value: (full sheet, daily sheet)}
-    filename(mast_name, from_year, to_year)  -> "nuki_Mast_6_2025-2026.xlsx"
+    filename(mast_name, from_year, to_year)  -> "nuki_NUKI-SIS-M6_2025-2026.xlsx"
 
 Requests (the plan's API table): the selected loggers one after the other (never two loggers'
 requests in flight); per logger /raw for the selected calendar years (UTC) clipped to the

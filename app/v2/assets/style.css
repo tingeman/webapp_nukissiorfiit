@@ -1,8 +1,7 @@
 /* Phase 2 page style (app/v2/), on top of Bootstrap 5.3.8 (bootstrap.min.css in this folder,
    vendored unchanged; version, source and hash in the README, "Third-party files"). Dash
    includes every .css file of app/v2/assets/ in alphabetical order, so Bootstrap loads
-   first. Only the phase 2 Dash app serves this folder: the classic page (/app/nuki/) does
-   not load it.
+   first. Only the Dash app at /app/nuki/ serves this folder.
 
    Adapted from webapp_grl_tsp/app/assets/style.css (prefix nuki- instead of tsp-). Palette:
    neutral greys and one accent colour (--nuki-accent). The plot colours are set in

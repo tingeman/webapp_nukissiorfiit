@@ -119,13 +119,12 @@ def get_no_follow(url):
 def check_redirects():
     """The old /app/nuki/v2/ URLs answer 301 to the new ones (Flask rules win over Dash), and the
     review page is served at its new path."""
-    root = BASE.rsplit("/app/nuki/", 1)[0]
     moved = {BASE + "v2": "/app/nuki/", BASE + "v2/": "/app/nuki/",
              BASE + "v2/v0p1-review/": "/app/nuki/v0p1-review/",
              BASE + "v2/v0p1-review/data.json": "/app/nuki/v0p1-review/data.json"}
     for url, target in moved.items():
         status, location = get_no_follow(url)
-        if status != 301 or not location or location.replace(root, "") != target:
+        if status != 301 or location != target:
             fail(f"GET {url}: HTTP {status}, Location {location!r}, expected 301 to {target}")
     for name in ("", "data.json", "plotly.min.js"):
         url = BASE + "v0p1-review/" + name

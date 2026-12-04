@@ -4,13 +4,16 @@ Plan: [PLAN_v2-switchover.md](PLAN_v2-switchover.md). Branch: `agent-v2-switchov
 
 ## Now
 
-Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: T3 (review, user steps). T2 validated by the orchestrator 2026-12-04 after the Docker upgrade: image rebuilt, full run.sh 264 passed.  Next: owner's answers to Open questions, ff-merge, release 2026.5.
+Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: waiting for the owner (USER_STEPS_v2-switchover.md step 1: answer Open questions, approve the ff-merge). T1-T3 done on `agent-v2-switchover` (not merged, not pushed): full run.sh 266 passed (orchestrator, 2026-12-04, after the Docker upgrade). Next after approval: ff-merge into develop/main, full suite, tag 2026.5, build_image.sh (dtu_sus_web_server), robocopy to the releases share, pin in dtu_sus_web_server releases.yml, give the owner the sha256 (step 2).
 
 ## Done
+- T3 2026-12-04: fresh-context review (no bugs; Werkzeug ranks the static redirect rules above Dash's catch-all); fixes: exact relative Location asserted (unit + smoke), real callback payload with exact 200, describe() tests for the two-station and named-station cases, stale comments (style.css, download.py); USER_STEPS_v2-switchover.md written; full run.sh 266 passed - (this commit)
 - T2 2026-12-04: default NUKI_STATION_PATTERN `^NUKI-SIS-M[0-9]+$` (config, api_client, env example); fixtures regenerated on the production layout (NUKI-SIS-M6/M7/M9/M12/M13, names = identifiers, Mast 9 one station with the logger change at 2026-09-19, GIOS-SIS and QAA2017-01 filtered out); dormant two-station grouping kept, tested with a synthetic duplicate-name station; heading leaves out the station when it equals the mast name; full run.sh 264 passed - (this commit)
 - T1 2026-12-04: v2 page at /app/nuki/ (app.py = server + v2 mount only), classic page, db_connector.py and two legacy scripts removed with their tests (test_app, test_db_connector); 301 redirects from /app/nuki/v2[/], /app/nuki/v2/v0p1-review[/<name>] and other /app/nuki/v2/<path> (Dash-internal old paths 404); review page at /app/nuki/v0p1-review/; texts without 'classic'/'new page'; smoke check `redirects`; full run.sh 261 passed - (this commit)
 
 ## Open questions
+
+- Release notes: a browser tab left open on the old /app/nuki/v2/ page shows one callback error and needs a reload (old Dash-internal paths answer 404).
 
 - T2: production station names are the identifiers (`NUKI-SIS-M6` ...), so the mast dropdown, headings and download file names (`nuki_NUKI-SIS-M6_2026-2026.xlsx`) show them, as you decided on 2026-11-26 (monitoring_db runbook step 0). Texts that still say "Mast" on their own: the dropdown label `MAST = "Mast"` (texts.py:22), the xlsx Info row `XLSX_MAST = "Mast"` (now holding NUKI-SIS-M6), the V0.1 note "Masts 6, 7 and 9", and generic phrases ("Choose a mast", ...). Kept; say if you want e.g. "Station" instead, or friendly labels ("Mast 6") derived from the identifier.
 
