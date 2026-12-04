@@ -1,4 +1,4 @@
-"""Joining the series of several loggers of one mast ("All loggers", docs/plan/PLAN_api-v2.md,
+"""Joining the series of several loggers of one mast ("All loggers", docs/archive/PLAN_api-v2_COMPLETE.md,
 T11). Pure computation (numpy, no Dash, no HTTP): callbacks.py fetches the loggers one after
 the other and hands their series here; figures.py and profile.py draw the joined series like
 the series of one logger.

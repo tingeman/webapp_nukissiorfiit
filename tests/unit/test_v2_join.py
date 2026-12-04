@@ -1,5 +1,5 @@
 """Unit tests of the join of several loggers' series ("All loggers", app/v2/join.py and its
-use in figures.py and profile.py; docs/plan/PLAN_api-v2.md, T11): join by depth and series
+use in figures.py and profile.py; docs/archive/PLAN_api-v2_COMPLETE.md, T11): join by depth and series
 name within one station (Tekbox -> Campbell on NUKI-SIS-M6 and 9), stations kept apart (a synthetic
 two-station NUKI-SIS-M9: the grouping by name is dormant but kept), the
 line breaks at a logger change, the change markers, and the profile's station per day. The

@@ -1,4 +1,4 @@
-"""Unit tests of the phase 2 page (app/v2/: layout, callbacks, figures; docs/plan/PLAN_api-v2.md,
+"""Unit tests of the phase 2 page (app/v2/: layout, callbacks, figures; docs/archive/PLAN_api-v2_COMPLETE.md,
 T9): the layout's ids and defaults, the callbacks driven over HTTP with Flask's test client
 (POST <prefix>_dash-update-component, as the browser does) against the stub monitoring_db
 API, the requests each action makes, the figure rows, and that the page loads no CDN

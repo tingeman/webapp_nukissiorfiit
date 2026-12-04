@@ -1,4 +1,4 @@
-"""Excel download of the phase 2 page (docs/plan/PLAN_api-v2.md, "Phase 2 design", Download;
+"""Excel download of the phase 2 page (docs/archive/PLAN_api-v2_COMPLETE.md, "Phase 2 design", Download;
 T12). No Dash: callbacks.py calls ``export`` and sends the bytes with dcc.Download.
 
     year_span(loggers)                       -> (first year, last year) with data, or None

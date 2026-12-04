@@ -1,5 +1,5 @@
 """Unit tests of the Excel download of the phase 2 page (app/v2/download.py and its callbacks,
-docs/plan/PLAN_api-v2.md, T12): the workbook opened with openpyxl (sheet names, headers, row
+docs/archive/PLAN_api-v2_COMPLETE.md, T12): the workbook opened with openpyxl (sheet names, headers, row
 counts and values against the stub monitoring_db API's own /raw and /daily answers for the
 fixtures), the request pattern (one logger after the other, at most max_parallel in flight, no
 request for a logger outside the years), the time budget (a slow stub and a small budget: no

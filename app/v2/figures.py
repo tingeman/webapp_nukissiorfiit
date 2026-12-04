@@ -1,4 +1,4 @@
-"""Plotly figures of the phase 2 page (docs/plan/PLAN_api-v2.md, T9). Drawing only: the data
+"""Plotly figures of the phase 2 page (docs/archive/PLAN_api-v2_COMPLETE.md, T9). Drawing only: the data
 comes from api_client (DailyResult/RawResult series and the column selection), no request
 is made here.
 

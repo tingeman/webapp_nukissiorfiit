@@ -1,4 +1,4 @@
-"""Data of the ground temperature profile of the phase 2 page (docs/plan/PLAN_api-v2.md, T10,
+"""Data of the ground temperature profile of the phase 2 page (docs/archive/PLAN_api-v2_COMPLETE.md, T10,
 T16). Pure computation (numpy, no Dash, no HTTP): the load callback turns the daily ground
 temperature series it already has into a compact, JSON-serialisable ``profile`` store that
 holds everything the browser needs to draw any day and envelope (assets/profile.js, a

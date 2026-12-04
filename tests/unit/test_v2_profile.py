@@ -1,5 +1,5 @@
 """Unit tests of the ground temperature profile of the phase 2 page (app/v2/profile.py, the
-profile part of layout.py, callbacks.py and figures.py, assets/profile.js; docs/plan/PLAN_api-v2.md,
+profile part of layout.py, callbacks.py and figures.py, assets/profile.js; docs/archive/PLAN_api-v2_COMPLETE.md,
 T10, T16): the profile store built by the load callback (per depth and day the mean, min, max
 and the annual envelope, checked against the stub and against trumpet.trumpet), the day
 slider set by the load, the figure template the browser draws with, the clientside callback

@@ -1,4 +1,4 @@
-"""Callbacks of the phase 2 page (docs/plan/PLAN_api-v2.md, T9).
+"""Callbacks of the phase 2 page (docs/archive/PLAN_api-v2_COMPLETE.md, T9).
 
 ``register(app, client)`` attaches them with ``app.callback`` to the phase 2 Dash instance
 only. Do not use the global ``dash.callback`` decorator here (or in app.py): with two Dash

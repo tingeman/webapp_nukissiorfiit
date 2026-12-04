@@ -1,4 +1,4 @@
-"""Layout of the phase 2 page (docs/plan/PLAN_api-v2.md, T9). It makes no API call: the mast
+"""Layout of the phase 2 page (docs/archive/PLAN_api-v2_COMPLETE.md, T9). It makes no API call: the mast
 list is filled by a callback after the page has loaded, so GET /app/nuki/ never depends on
 the API.
 

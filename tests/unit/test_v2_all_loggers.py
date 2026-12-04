@@ -1,4 +1,4 @@
-"""Unit tests of "All loggers" on the phase 2 page (app/v2/callbacks.py, docs/plan/PLAN_api-v2.md,
+"""Unit tests of "All loggers" on the phase 2 page (app/v2/callbacks.py, docs/archive/PLAN_api-v2_COMPLETE.md,
 T11): the dropdown option (only for a mast with 2 or more loggers), the date range over the
 union of the periods, and the requests per action against the stub monitoring_db API: Daily
 one /daily request set per logger overlapping the range, Full one /raw per logger with data in

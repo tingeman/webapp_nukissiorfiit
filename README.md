@@ -15,7 +15,7 @@
 
 ## Notes
 - ***2025-08-29:*** Required packages in requirements.txt are not version number locked. An automatic rebuild in connection with an ansible relaunch of the server, must have caused upgrading of some packages that introduced new behavior. The app now by default runs in async mode, which is incompatible with calls to the Django ORM. Fixed by wrapping all calls to `db_connector` functions that access the Django ORM with a call to `asgiref.sync.sync_to_async()`. This problem stresses the need to keep all Django ORM access separate in the `db_connector` module, for better mainainability.
-- ***2026-11-15:*** The app is being moved from the monitoring_db API v1 to v2 (docs/plan/PLAN_api-v2.md). Phase 1 keeps the page and adds a logger selector (Tekbox / Campbell CR350 per mast); a new page will be developed side by side at /app/nuki/v2/ (since the switch-over it is served at /app/nuki/ and the classic page is gone; /app/nuki/v2/ redirects).
+- ***2026-11-15:*** The app is being moved from the monitoring_db API v1 to v2 (docs/archive/PLAN_api-v2_COMPLETE.md). Phase 1 keeps the page and adds a logger selector (Tekbox / Campbell CR350 per mast); a new page will be developed side by side at /app/nuki/v2/ (since the switch-over it is served at /app/nuki/ and the classic page is gone; /app/nuki/v2/ redirects).
 
 ## Release build and tests
 
@@ -85,7 +85,7 @@ docker build --target dev -t webapp_nuki:dev .                    # or build the
 
 The page is served at `/app/nuki/`; the classic page and its API v1 code were removed at the
 switch-over (PLAN_v2-switchover.md). The old URLs under `/app/nuki/v2/` answer 301 to the new
-ones, and the V0.1 review page is at `/app/nuki/v0p1-review/`. Design: `docs/plan/PLAN_api-v2.md`
+ones, and the V0.1 review page is at `/app/nuki/v0p1-review/`. Design: `docs/archive/PLAN_api-v2_COMPLETE.md`
 ("Phase 2 design").
 
 What it shows:

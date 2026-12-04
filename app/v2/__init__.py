@@ -1,4 +1,4 @@
-"""The page of webapp_nuki, at /app/nuki/ (docs/plan/PLAN_api-v2.md, T7 on; PLAN_v2-switchover.md).
+"""The page of webapp_nuki, at /app/nuki/ (docs/archive/PLAN_api-v2_COMPLETE.md, T7 on; PLAN_v2-switchover.md).
 
 ``app.py`` calls ``create_app(server)`` once on its Flask server. Callbacks are registered
 with ``app.callback`` on this instance only (see callbacks.py), never with the global

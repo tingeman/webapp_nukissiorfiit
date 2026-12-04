@@ -1,4 +1,4 @@
-/* Phase 2 page: the ground temperature profile (layout.py, "profile-*"; docs/plan/PLAN_api-v2.md,
+/* Phase 2 page: the ground temperature profile (layout.py, "profile-*"; docs/archive/PLAN_api-v2_COMPLETE.md,
    T10, T16).
 
    dccFunctions.nukiDay: the tooltip of the day slider. The slider's value is the day as days

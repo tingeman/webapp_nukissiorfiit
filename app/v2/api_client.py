@@ -1,4 +1,4 @@
-"""Client of the monitoring_db read API for the phase 2 page (docs/plan/PLAN_api-v2.md, T8).
+"""Client of the monitoring_db read API for the phase 2 page (docs/archive/PLAN_api-v2_COMPLETE.md, T8).
 
 The best of webapp_grl_tsp/app/api_client.py (Client, ApiError, chunked /daily and /raw with
 timing) and the phase 1 db_connector.py (root URL, connect-only retries, the mast catalogue,
