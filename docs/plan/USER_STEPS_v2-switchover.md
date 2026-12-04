@@ -13,7 +13,7 @@ the plan's assumptions A1-A5). Then tell the orchestrator: your answers, and whe
 
 ## 2. Tag, build, publish and pin (orchestrator, on your go-ahead)
 
-- [ ] Done
+- [x] Done (2026-12-04: develop/main ff to 2c91a91, tag 2026.5, build_image.sh 266/266, published, pinned in dtu_sus_web_server 00b09d6; tarball_sha256 8f7ddd4f358d7925c81acb75614c7c3e3cc272d7f6175c26d13cb929ef8db62b)
 
 The orchestrator fast-forwards `develop/main`, runs the full suite on it, tags `2026.5`, builds the release
 bundle with dtu_sus_web_server `scripts/build_image.sh` (which runs `tests/run.sh` on the image again),
