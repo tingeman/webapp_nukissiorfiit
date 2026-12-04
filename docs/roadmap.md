@@ -6,9 +6,9 @@ Planned work for the app. Each item says where it came from.
 
 | Plan | Items | Status |
 |---|---|---|
-| [PLAN_api-v2.md](plan/PLAN_api-v2.md) ([status](plan/STATUS_api-v2.md)) | Phase 1: R1, R2. Phase 2: R5 | Phase 1 (2026.2) and phase 2 (2026.3) deployed and checked 2026-11-15; T1-T14, T16, T17 done. Open: T15 switch-over (phase 2 replaces phase 1 at `/app/nuki/`, your decision), then finish the plan (deferred items here, archive) |
+| [PLAN_v2-switchover.md](plan/PLAN_v2-switchover.md) ([status](plan/STATUS_v2-switchover.md), [your steps](plan/USER_STEPS_v2-switchover.md)) | T15 of API v2; monitoring_db runbook step 7.1 (new station identifiers) | 2026.5 deployed and checked 2026-12-04. Open: USER_STEPS step 5 (access log on data02, from 2026-12-05), then archive |
 
-## Phase 1: API v2 (in PLAN_api-v2, done: deployed in 2026.2, 2026-11-15)
+## Phase 1: API v2 (PLAN_api-v2, done: deployed in 2026.2, 2026-11-15; archived)
 
 | # | Item | Why | Source |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Planned work for the app. Each item says where it came from.
 Reference implementation for R2: `webapp_grl_tsp` (`app/api_client.py`: chunked, parallel, error
 mapping; `app/rawseries.py`: raw data thinned for plotting).
 
-## Phase 2: page aligned with webapp_grl_tsp (in PLAN_api-v2, tasks T7-T15; deployed in 2026.3 at `/app/nuki/v2/`, 2026-11-15; only T15 switch-over open)
+## Phase 2: page aligned with webapp_grl_tsp (PLAN_api-v2, tasks T7-T15; done: deployed in 2026.3 at `/app/nuki/v2/` 2026-11-15, at `/app/nuki/` since 2026.5, 2026-12-04; archived)
 
 | # | Item | Why | Source |
 |---|---|---|---|
@@ -28,16 +28,19 @@ mapping; `app/rawseries.py`: raw data thinned for plotting).
 
 | # | Item | Why | Source |
 |---|---|---|---|
-| R3 | **Remove legacy code** as its own change: `app/django_integration/`, `app/influx_test.py`, `app/mdb_test.py`, `app/validate_release_stage_c.py`, `submit_to_influxdb.py`, the `influxdb_client` import in `app.py`, the required `INFLUXDB_*` settings in `config.py` (and then in the template and, at a later deploy, in the production env file in dtu_sus_web_server), and the `mdb-postgres` env files. | Dead code, an unused secret in production | README TODO, `CROSS_REPO_DEV_README.md` TODOs, CLAUDE.md |
+| R3 | **Remove legacy code** as its own change: `app/django_integration/`, `app/influx_test.py` (`app/mdb_test.py`, `app/validate_release_stage_c.py` and `app/db_connector.py` were removed with 2026.5), `submit_to_influxdb.py`, the `influxdb_client` import in `app.py`, the required `INFLUXDB_*` settings in `config.py` (and then in the template and, at a later deploy, in the production env file in dtu_sus_web_server), and the `mdb-postgres` env files. | Dead code, an unused secret in production | README TODO, `CROSS_REPO_DEV_README.md` TODOs, CLAUDE.md |
 | R4 | **Threaded gunicorn workers.** `--worker-class gthread --threads N` once callbacks only wait for the API. Size it against the API: with `BACKEND_API_MAX_PARALLEL=2`, 4 workers x 4 threads could send 32 requests at once to the API's 4 workers. Possibly fewer workers with threads, or a per-process request semaphore. Needs `thread_sensitive=False` (phase 1 T2). | Responsiveness under concurrent users without overloading the API | R2; PLAN_api-v2 Assumptions |
 | R6 | **Map insert** with the station location. Needs `lat/lon` in the `/metadata` stations (monitoring_db change; the station definitions have them). | README TODO | README |
 | R7 | **Station photo.** Where photos are stored and served is to be decided (static assets in the image, or served by monitoring_db or nginx). | README TODO | README |
 | R8 | **Suggestions for monitoring_db** (to raise there, not change here): a site/group field on Station, so that Mast 9's two stations (SIS2024-03, NUKI2026-M9) are grouped without relying on `name`; record the inclinometer mounting orientation (Tekbox Roll/Pitch vs Campbell X/Y); consistent `relative_z` for BatteryVoltage. | Robust mast grouping; comparable inclination across the logger change | PLAN_api-v2, "Notes on the sensor definitions" |
 | R9 | **README cleanup.** "Installation" and "Direct Python Run" describe a local pip install of `requirements.txt` without hashes, which the project no longer uses (tests and runs are in Docker). The Notes section still speaks of the Django ORM. | Outdated instructions | README |
 | R10 | **Ground temperature profile below the ground temperature time series** (v2 page, for future consideration). Today the profile has its own card below the figure. Putting it right under the ground temperature row means rethinking the page structure: the time series is one figure with linked x axes for all sensor groups (zoom and pan apply to all), so the profile either splits that figure (and the linked axes have to be kept across figures, e.g. by syncing `relayout` events) or goes into it as a subplot with its own non-linked axes. | Profile and time series read together | You, review of phase 2 (2026-11-15) |
+| R11 | **Day marker as a thin line** instead of the full-day band on the main figure (the band extends the x axis one day past the last daily point). | Cleaner end of the axis | STATUS_api-v2 open questions (kept as is, owner 2026-12-04) |
+| R12 | **Remove the dormant two-station grouping.** Since the monitoring_db restructure (2026-12-02) every mast is one station (Mast 9 included), so grouping stations by `name` into one mast (`api_client.py` `_groups`, legend groups in `figures.py`, `profile.py`) is unused. Kept in 2026.5 and tested with a synthetic duplicate-name station. | Less code | PLAN_v2-switchover.md, design notes |
 
 ## Finished plans
 
 | Plan | Items | Done |
 |---|---|---|
-| V0.1 correction review page (plan in dtu_sus_monitoring_db `docs/archive/plan/PLAN_v0p1-correction_COMPLETE.md`, T3) | `/app/nuki/v2/v0p1-review/` (original vs corrected V0.1 data of Masts 6, 7, 9) and a note with a link under the V2 intro | 2026-12-03: `f1b609f` (branch `agent-v0p1-review`), release 2026.4.2, deployed and checked |
+| API v2 ([PLAN](archive/PLAN_api-v2_COMPLETE.md), [STATUS](archive/STATUS_api-v2_COMPLETE.md), [your steps](archive/USER_STEPS_api-v2_COMPLETE.md)) | R1, R2, R5; T15 via PLAN_v2-switchover | 2026.2 and 2026.3 deployed 2026-11-15; switch-over in 2026.5, 2026-12-04 |
+| V0.1 correction review page (plan in dtu_sus_monitoring_db `docs/archive/plan/PLAN_v0p1-correction_COMPLETE.md`, T3) | `/app/nuki/v2/v0p1-review/` (since 2026.5 at `/app/nuki/v0p1-review/`) (original vs corrected V0.1 data of Masts 6, 7, 9) and a note with a link under the V2 intro | 2026-12-03: `f1b609f` (branch `agent-v0p1-review`), release 2026.4.2, deployed and checked |

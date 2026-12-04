@@ -1,10 +1,10 @@
 # Status: API v2 refactoring
 
-Plan: [PLAN_api-v2.md](PLAN_api-v2.md). Your steps: [USER_STEPS_api-v2.md](USER_STEPS_api-v2.md). Branch: `agent-api-v2` (phase 1), `agent-api-v2-phase2` (phase 2).
+Plan: [PLAN_api-v2.md](PLAN_api-v2_COMPLETE.md). Your steps: [USER_STEPS_api-v2.md](USER_STEPS_api-v2_COMPLETE.md). Branch: `agent-api-v2` (phase 1), `agent-api-v2-phase2` (phase 2).
 
 ## Now
 
-Phase 1 (2026.2) and phase 2 (2026.3, `9a95a5a`) are deployed and checked (2026-11-15); `main` = 2026.3. T1-T14, T16, T17 done. Only T15 (switch-over, your decision) is left; then finish the plan (deferred items to the roadmap, archive).
+Phase 1 (2026.2) and phase 2 (2026.3, `9a95a5a`) are deployed and checked (2026-11-15); `main` = 2026.3. T1-T14, T16, T17 done. T15 done 2026-12-04 by PLAN_v2-switchover.md (release 2026.5: v2 at /app/nuki/, classic page removed). PLAN COMPLETE, archived 2026-12-04; open questions kept with their defaults (owner, 2026-12-04); the day-marker idea is roadmap R11.
 
 ## Done
 

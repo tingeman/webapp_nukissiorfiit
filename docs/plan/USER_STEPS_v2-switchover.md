@@ -23,7 +23,7 @@ expected sha256 for step 3. Nothing is pushed or deployed.
 
 ## 3. Push, check the bundle on the host, deploy
 
-- [ ] Done
+- [x] Done (2026-12-04: pushed, hash OK on web01, deployed)
 
 ```powershell
 # PowerShell (workstation)
@@ -51,7 +51,7 @@ playbook again (nuki has no database).
 
 ## 4. Checks
 
-- [ ] Done
+- [x] Done (2026-12-04: curl 200/301/301/200 with relative Location, all browser checks OK; `main` fast-forwarded to 2026.5 and pushed)
 
 In a browser:
 1. `https://arctic.sustain.dtu.dk/app/nuki/`: the page lists the masts as `NUKI-SIS-M6`, `-M7`, `-M9`,

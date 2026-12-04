@@ -1,6 +1,6 @@
 # User steps: API v2 refactoring
 
-Plan: [PLAN_api-v2.md](PLAN_api-v2.md). Status: [STATUS_api-v2.md](STATUS_api-v2.md).
+Plan: [PLAN_api-v2.md](PLAN_api-v2_COMPLETE.md). Status: [STATUS_api-v2.md](STATUS_api-v2_COMPLETE.md).
 
 Steps only you can do, in order. Host-side steps (deploys, nginx, `main` of dtu_sus_web_server) are in dtu_sus_web_server `docs/plan/USER_STEPS_api-v2.md`.
 
@@ -202,7 +202,7 @@ git merge-base --is-ancestor main 2026.3 && git branch -f main '2026.3^{commit}'
 
 ## 6. T15: switch-over (your decision, later)
 
-- [ ] Done
+- [x] Done (2026-12-04: done by PLAN_v2-switchover.md, release 2026.5)
 
 Tell the agent when phase 2 should replace phase 1 at `/app/nuki/`.
 
