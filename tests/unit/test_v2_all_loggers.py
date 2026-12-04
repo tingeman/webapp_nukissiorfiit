@@ -15,9 +15,9 @@ from test_v2_page import (CAMPBELL_M6, CAMPBELL_M13, TEKBOX_M6, PageTestCase, ro
 
 from v2 import profile, texts  # noqa: E402
 
-TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, SIS2024-03, 2024-10-14..18
-CAMPBELL_M9 = "serial:NUKI2026-M9:12215"       # device 30, NUKI2026-M9, 2026-10-01..05
-ALL_M6, ALL_M9 = "all:Mast 6", "all:Mast 9"
+TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, NUKI-SIS-M9, 2024-10-14..18
+CAMPBELL_M9 = "serial:NUKI-SIS-M9:12215"       # device 30, NUKI-SIS-M9, 2026-09-19..23
+ALL_M6, ALL_M9 = "all:NUKI-SIS-M6", "all:NUKI-SIS-M9"
 DELAY = 0.05        # seconds per stub request, so that overlapping requests would show
 
 ALL_M6_ROWS = [texts.ROW_GROUND, texts.ROW_AIR, texts.ROW_HUMIDITY, texts.ROW_PRESSURE,
@@ -60,23 +60,23 @@ class AllLoggersCase(PageTestCase):
 
 class OptionTest(AllLoggersCase):
     def test_option_last(self):
-        """the logger dropdown ends with "All loggers" for Mast 6 and Mast 9; the default stays the latest logger"""
-        for mast, value, latest in (("Mast 6", ALL_M6, CAMPBELL_M6), ("Mast 9", ALL_M9, CAMPBELL_M9)):
+        """the logger dropdown ends with "All loggers" for NUKI-SIS-M6 and NUKI-SIS-M9; the default stays the latest logger"""
+        for mast, value, latest in (("NUKI-SIS-M6", ALL_M6, CAMPBELL_M6), ("NUKI-SIS-M9", ALL_M9, CAMPBELL_M9)):
             options, default = self.loggers(mast)
             self.assertEqual(options[-1], {"label": texts.LOGGER_ALL, "value": value})
             self.assertEqual(len(options), 3)
             self.assertEqual(default, latest)
 
     def test_no_option_single_logger(self):
-        """Mast 13 (one logger with data): no "All loggers" option"""
-        options, default = self.loggers("Mast 13")
+        """NUKI-SIS-M13 (one logger with data): no "All loggers" option"""
+        options, default = self.loggers("NUKI-SIS-M13")
         self.assertEqual([o["value"] for o in options], [CAMPBELL_M13])
         self.assertEqual(default, CAMPBELL_M13)
 
     def test_period_union(self):
         """All loggers: the date limits and default range cover the union of the loggers' periods"""
         props = ["min_date_allowed", "max_date_allowed", "start_date", "end_date", "initial_visible_month"]
-        for value, period in ((ALL_M6, ["2026-09-01", "2026-10-05"]), (ALL_M9, ["2024-10-14", "2026-10-05"])):
+        for value, period in ((ALL_M6, ["2026-09-01", "2026-10-05"]), (ALL_M9, ["2024-10-14", "2026-09-23"])):
             r = self.call([("period", p) for p in props], [("logger", "value", value)],
                           state=[("masts", "data", self.catalogue)])
             self.assertEqual([r["period"][p] for p in props], period * 2 + [period[1]])
@@ -91,7 +91,7 @@ class OptionTest(AllLoggersCase):
 
 class DailyTest(AllLoggersCase):
     def test_daily_mast6(self):
-        """Daily, Mast 6: one /daily per logger (its part of the range), one after the other; one trace per depth over both, a marker at the change"""
+        """Daily, NUKI-SIS-M6: one /daily per logger (its part of the range), one after the other; one trace per depth over both, a marker at the change"""
         fig, info, message, view, store = self.load_mast(ALL_M6, "2026-09-01", "2026-10-05")
         self.assertIsNone(message)
         self.assertEqual(self.measurements(), [
@@ -131,21 +131,23 @@ class DailyTest(AllLoggersCase):
         self.assertIsNone(view)
 
     def test_daily_mast9(self):
-        """Daily, Mast 9: one /daily per logger in turn; the two stations' series stay apart in legend groups named by station, in the same rows"""
-        fig, info, message, view, store = self.load_mast(ALL_M9, "2024-10-14", "2026-10-05")
+        """Daily, NUKI-SIS-M9 (one station): one /daily per logger in turn; the ground temperatures of both boreholes are one line per depth, broken at the logger change 2026-09-19, which names the new borehole"""
+        fig, info, message, view, store = self.load_mast(ALL_M9, "2024-10-14", "2026-09-23")
         self.assertEqual(self.measurements(), [
             ("daily", TEKBOX_M9, "2024-10-14T00:00:00Z", "2024-10-18T23:59:59Z"),
-            ("daily", CAMPBELL_M9, "2026-10-01T00:00:00Z", "2026-10-05T23:59:59Z")])
+            ("daily", CAMPBELL_M9, "2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z")])
         self.assertEqual(self.server.max_in_flight, 1)
         titles = row_titles(fig)
         self.assertEqual(titles.count(texts.ROW_GROUND), 1)
         self.assertEqual(titles.count(texts.ROW_BATTERY), 1)
         ground = [t for t in fig["data"] if t.get("yaxis") in (None, "y") and "customdata" in t]
-        self.assertEqual([t["legendgroup"] for t in ground], ["ground|SIS2024-03"] * 3 + ["ground|NUKI2026-M9"] * 3)
-        self.assertEqual({t["legendgrouptitle"]["text"] for t in fig["data"] if t.get("legendgrouptitle")},
-                         {"SIS2024-03", "NUKI2026-M9"})
-        self.assertEqual(sorted(set(store["stations"])), ["NUKI2026-M9", "SIS2024-03"])
-        self.assertEqual([s["x0"] for s in fig["layout"]["shapes"]], ["2026-10-01 00:00:00"])
+        self.assertEqual([t["name"] for t in ground], ["-0.10 m", "-0.25 m", "-0.50 m"])
+        self.assertFalse([t for t in fig["data"] if t.get("legendgrouptitle")])        # one station: no groups
+        self.assertEqual(sorted(set(store["stations"])), ["NUKI-SIS-M9"])
+        self.assertEqual([s["x0"] for s in fig["layout"]["shapes"]], ["2026-09-19 00:00:00"])
+        marks = [a["text"] for a in fig["layout"]["annotations"] if a.get("name") == "logger-change"]
+        self.assertEqual(marks, ["Tekbox_TBSL1_2 (feedbeefcafe0001), borehole SIS2024-03 ◂",
+                                 "▸ CR300_M9 (12215), borehole SIS2026-02"])
 
     def test_error_stops(self):
         """an error on the first logger: its ApiError text, nothing shown, the second logger not fetched; on the second: nothing half-joined"""
@@ -168,7 +170,7 @@ class DailyTest(AllLoggersCase):
 
 class FullTest(AllLoggersCase):
     def test_full_mast6(self):
-        """Full, Mast 6: one /raw per logger with data in the window, then one /daily per such logger for the profile, one at a time"""
+        """Full, NUKI-SIS-M6: one /raw per logger with data in the window, then one /daily per such logger for the profile, one at a time"""
         fig, info, message, view, store = self.load_mast(ALL_M6, "2026-09-01", "2026-10-05", "full")
         self.assertIsNone(message)
         self.assertEqual(self.measurements(), [
@@ -188,13 +190,13 @@ class FullTest(AllLoggersCase):
         self.assertEqual(store["n"], 35)
 
     def test_full_mast9_window(self):
-        """Full, Mast 9 over both periods: the one-year window holds only the Campbell: 1 /raw and 1 /daily"""
-        fig, info, message, view, store = self.load_mast(ALL_M9, "2024-10-14", "2026-10-05", "full")
+        """Full, NUKI-SIS-M9 over both periods: the one-year window holds only the Campbell: 1 /raw and 1 /daily"""
+        fig, info, message, view, store = self.load_mast(ALL_M9, "2024-10-14", "2026-09-23", "full")
         self.assertEqual(self.measurements(), [
-            ("raw", CAMPBELL_M9, "2026-10-01T00:00:00Z", "2026-10-05T23:59:59Z"),
-            ("daily", CAMPBELL_M9, "2026-10-01T00:00:00Z", "2026-10-05T23:59:59Z")])
+            ("raw", CAMPBELL_M9, "2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z"),
+            ("daily", CAMPBELL_M9, "2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z")])
         self.assertIn(texts.INFO_FULL_LIMIT, text_of(info))
-        self.assertEqual(view["range"], ["2025-10-06T00:00:00+00:00", "2026-10-05T23:59:59+00:00"])
+        self.assertEqual(view["range"], ["2025-09-24T00:00:00+00:00", "2026-09-23T23:59:59+00:00"])
         self.assertFalse(fig["layout"].get("shapes"))
 
     def test_full_profile_error(self):
@@ -275,7 +277,7 @@ class ProfileTest(AllLoggersCase):
         return station, [store["mean"][r][i] for r in rows if store["mean"][r][i] is not None]
 
     def test_profile_mast6(self):
-        """profile from the joined ground temperatures (Mast 6): the Campbell on its days, the Tekbox on its days; the store keeps the change line for the day marker; no request"""
+        """profile from the joined ground temperatures (NUKI-SIS-M6): the Campbell on its days, the Tekbox on its days; the store keeps the change line for the day marker; no request"""
         *_, store = self.load_mast(ALL_M6, "2026-09-01", "2026-10-05")
         self.server.requests.clear()
         station, mean = self.values(store, "2026-10-03")
@@ -288,18 +290,19 @@ class ProfileTest(AllLoggersCase):
         self.assertEqual(self.server.requests, [])
 
     def test_profile_mast9(self):
-        """profile of Mast 9 (two stations): per day the station whose logger has data on it (the latest before it between the loggers), its envelope from that station only"""
-        *_, store = self.load_mast(ALL_M9, "2024-10-14", "2026-10-05")
-        self.assertEqual(sorted(store["station_list"]), ["NUKI2026-M9", "SIS2024-03"])
+        """profile of NUKI-SIS-M9 (one station, two boreholes): one profile over both loggers' days, no per-day station; the envelope counts the Campbell's days only a year later"""
+        *_, store = self.load_mast(ALL_M9, "2024-10-14", "2026-09-23")
+        self.assertNotIn("station_list", store)
+        self.assertEqual(sorted(set(store["stations"])), ["NUKI-SIS-M9"])
         station, mean = self.values(store, "2024-10-16")
-        self.assertEqual((station, len(mean)), ("SIS2024-03", 3))
-        station, mean = self.values(store, "2026-10-03")
-        self.assertEqual((station, len(mean)), ("NUKI2026-M9", 3))
-        self.assertLess(mean[0], -3.0)
-        self.assertEqual(self.values(store, "2025-06-01")[0], "SIS2024-03")
-        i = profile.day_number("2026-10-03") - store["first"]
-        self.assertEqual(store["valid"][i], 3)          # NUKI2026-M9's 3 days, not SIS2024-03's 5
-        self.assertIn("{station}", store["draw"]["texts"]["station"])
+        self.assertEqual((station, len(mean)), (None, 3))
+        self.assertLess(mean[0], -2.0)                  # Tekbox node 1: -0.1 - 2 (offset)
+        station, mean = self.values(store, "2026-09-21")
+        self.assertEqual((station, len(mean)), (None, 3))
+        self.assertLess(mean[0], -3.0)                  # Campbell node 1: -0.1 - 3
+        self.assertEqual(self.values(store, "2025-06-01")[1], [])        # between the loggers: no data that day
+        i = profile.day_number("2026-09-21") - store["first"]
+        self.assertEqual(store["valid"][i], 3)          # the Campbell's 3 days up to it, not the Tekbox's (a year earlier)
 
 
 if __name__ == "__main__":

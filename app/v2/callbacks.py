@@ -372,7 +372,7 @@ def find_mast_of(masts, logger_value):
 
 
 def describe(masts, logger_value, resolution=None, names=None) -> str:
-    """What is drawn, without the period: "Mast 6 · SIS2024-01 · CR300_M6 (12096) · Daily
+    """What is drawn, without the period: "NUKI-SIS-M6 · CR300_M6 (12096) · Daily
     means" (``resolution`` None: without the values part). All loggers: "All loggers:
     <names>" (``names``: the loggers fetched; default every logger of the mast) and the
     stations of the mast."""
@@ -388,6 +388,8 @@ def describe(masts, logger_value, resolution=None, names=None) -> str:
         lg = find_logger(masts, logger_value)
         stations = [lg["station"]] if lg and lg.get("station") else []
         who = join.short_label(lg) if lg else str(logger_value)
+    if mast and stations == [mast["name"]]:
+        stations = []           # the mast is named like its only station: said once
     parts += [", ".join(stations)] if stations else []
     parts.append(who)
     if resolution is not None:

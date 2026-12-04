@@ -321,7 +321,7 @@ def _request_of(key):
 class Client:
     def __init__(self, base_url: str, timeout_s: float = 30.0, max_retries: int = 2,
                  backoff_factor: float = 0.5, max_parallel: int = 2, daily_chunk_years: int = 3,
-                 raw_chunk_years: int = 1, station_pattern: str = r"^(SIS2024-0[1-5]|NUKI202[0-9]-.+|NUKI-SIS-M[0-9]+)$",
+                 raw_chunk_years: int = 1, station_pattern: str = r"^NUKI-SIS-M[0-9]+$",
                  clock=time.monotonic, start_thread=None):
         self.base_url, stripped = root_url(base_url)
         if stripped:
@@ -556,7 +556,7 @@ class Client:
     def masts(self) -> list:
         """The Nukissiorfiit masts, from /api/v1/metadata alone, sorted by mast number:
 
-            [{"name": "Mast 6", "station_identifiers": ["SIS2024-01"]}, ...]
+            [{"name": "NUKI-SIS-M6", "station_identifiers": ["NUKI-SIS-M6"]}, ...]
 
         Stations: identifier fully matches NUKI_STATION_PATTERN, grouped by station name. A
         mast is left out only when the cached v2 metadata of all its stations is known to
@@ -577,7 +577,7 @@ class Client:
     def mast(self, name: str):
         """One mast of masts() with its loggers, or None for an unknown name:
 
-            {"name": "Mast 6", "station_identifiers": ["SIS2024-01"],
+            {"name": "NUKI-SIS-M6", "station_identifiers": ["NUKI-SIS-M6"],
              "loggers": [{"value": "deveui:..." | "serial:<station>:<serial>",
                           "label": "<display name> (<serial or deveui>), <first> to <last>",
                           "station": "<identifier>",

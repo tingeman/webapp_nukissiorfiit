@@ -22,7 +22,7 @@ from v2.api_client import ApiError, Client
 UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
 TEKBOX_M6 = "deveui:feedbeefcafe0002"          # device 10, 2026-09-01..05, offset 0
-CAMPBELL_M6 = "serial:SIS2024-01:12096"        # device 11, 2026-10-01..05, offset 1
+CAMPBELL_M6 = "serial:NUKI-SIS-M6:12096"        # device 11, 2026-10-01..05, offset 1
 TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, 2024-10-14..18, offset 2
 INTERNAL = (500, {"error": {"code": "INTERNAL_ERROR", "message": "boom", "details": {}}})
 
@@ -228,7 +228,7 @@ class RetryTest(ClientTestCase):
 
     def test_invalid_logger(self):
         """an invalid logger value raises ValueError before any request"""
-        for value in ("", "serial:12096", "deveui:", "station:SIS2024-01"):
+        for value in ("", "serial:12096", "deveui:", "station:NUKI-SIS-M6"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self.client.daily(value, "2026-09-01", "2026-09-01", now=NOW)
         self.assertEqual(self.server.requests, [])
@@ -275,37 +275,37 @@ class MetadataCacheTest(ClientTestCase):
         """metadata cached 10 min; then served stale and refreshed in the background"""
         now = [1000.0]
         c = Client(self.root_url, clock=lambda: now[0], start_thread=self.background)
-        a = c.metadata_v1(), c.metadata_v2("SIS2024-01")
+        a = c.metadata_v1(), c.metadata_v2("NUKI-SIS-M6")
         now[0] += 599
-        c.metadata_v1(), c.metadata_v2("SIS2024-01")
+        c.metadata_v1(), c.metadata_v2("NUKI-SIS-M6")
         now[0] += 2
-        self.assertEqual((c.metadata_v1(), c.metadata_v2("SIS2024-01")), a)     # stale, served as it is
+        self.assertEqual((c.metadata_v1(), c.metadata_v2("NUKI-SIS-M6")), a)     # stale, served as it is
         self.assertEqual((len(self.api_requests("v1/metadata")), len(self.api_requests("v2/metadata"))), (1, 1))
         self.assertEqual(self.background.run(), 1)
         self.assertEqual((len(self.api_requests("v1/metadata")), len(self.api_requests("v2/metadata"))), (2, 2))
-        c.metadata_v1(), c.metadata_v2("SIS2024-01")        # fresh again
+        c.metadata_v1(), c.metadata_v2("NUKI-SIS-M6")        # fresh again
         self.assertEqual(self.background.run(), 0)
         self.assertEqual(len(self.server.requests), 4)
 
     def test_failure_not_cached(self):
         """a failed metadata request is not cached (one WARNING): the next call asks again"""
         self.server.force = INTERNAL
-        for call in (self.client.metadata_v1, lambda: self.client.metadata_v2("SIS2024-01")):
+        for call in (self.client.metadata_v1, lambda: self.client.metadata_v2("NUKI-SIS-M6")):
             with self.assertLogs("nuki.v2.api", level="WARNING") as logs, self.assertRaises(ApiError):
                 call()
             self.assertEqual(len(logs.records), 1)
         self.server.force = None
         self.assertIn("stations", self.client.metadata_v1())
-        self.assertIn("stations", self.client.metadata_v2("SIS2024-01"))
+        self.assertIn("stations", self.client.metadata_v2("NUKI-SIS-M6"))
         self.assertEqual((len(self.api_requests("v1/metadata")), len(self.api_requests("v2/metadata"))), (2, 2))
 
     def test_v2_per_station(self):
         """v2 metadata is requested with station=<identifier> and cached per station"""
-        a = self.client.metadata_v2("SIS2024-01")
-        self.client.metadata_v2("SIS2024-01")
-        self.client.metadata_v2("SIS2024-03")
-        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "SIS2024-01"}, {"station": "SIS2024-03"}])
-        self.assertEqual([s["identifier"] for s in a["stations"]], ["SIS2024-01"])
+        a = self.client.metadata_v2("NUKI-SIS-M6")
+        self.client.metadata_v2("NUKI-SIS-M6")
+        self.client.metadata_v2("NUKI-SIS-M9")
+        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "NUKI-SIS-M6"}, {"station": "NUKI-SIS-M9"}])
+        self.assertEqual([s["identifier"] for s in a["stations"]], ["NUKI-SIS-M6"])
 
     def test_masts_cached(self):
         """masts() asks /v1/metadata once; clear_cache() empties the cache"""
@@ -319,52 +319,73 @@ class MetadataCacheTest(ClientTestCase):
 
 class CatalogueTest(ClientTestCase):
     def test_masts(self):
-        """masts(): Mast 6, 9, 13 (not QAA2017-01, SIS2024-07) from /v1/metadata alone, no loggers"""
+        """masts(): NUKI-SIS-M6, 7, 9, 12, 13 by mast number (not QAA2017-01, GIOS-SIS) from /v1/metadata alone, no loggers"""
         masts = self.client.masts()
-        self.assertEqual([m["name"] for m in masts], ["Mast 6", "Mast 9", "Mast 13"])
+        self.assertEqual([m["name"] for m in masts], ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"])
+        self.assertEqual([m["station_identifiers"] for m in masts],
+                         [["NUKI-SIS-M6"], ["NUKI-SIS-M7"], ["NUKI-SIS-M9"], ["NUKI-SIS-M12"], ["NUKI-SIS-M13"]])
         idents = [i for m in masts for i in m["station_identifiers"]]
-        self.assertFalse({"QAA2017-01", "SIS2024-07"} & set(idents))
+        self.assertFalse({"QAA2017-01", "GIOS-SIS"} & set(idents))
         self.assertTrue(all("loggers" not in m for m in masts))
         self.assertEqual([p for p, _ in self.server.requests], ["/mdb/api/v1/metadata"])
 
     def test_mast6(self):
-        """mast(): Mast 6 has the Tekbox (deveui) and the Campbell (serial), from its station's v2 only"""
-        mast = self.client.mast("Mast 6")
-        self.assertEqual(mast["station_identifiers"], ["SIS2024-01"])
+        """mast(): NUKI-SIS-M6 has the Tekbox (deveui) and the Campbell (serial), from its station's v2 only"""
+        mast = self.client.mast("NUKI-SIS-M6")
+        self.assertEqual(mast["station_identifiers"], ["NUKI-SIS-M6"])
         self.assertEqual(mast["loggers"], [
             {"value": TEKBOX_M6, "label": "Tekbox_TBSL1_3 (feedbeefcafe0002), 2026-09-01 to 2026-09-05",
-             "station": "SIS2024-01", "first": "2026-09-01T00:00:00Z", "last": "2026-09-05T00:00:00Z"},
+             "station": "NUKI-SIS-M6", "first": "2026-09-01T00:00:00Z", "last": "2026-09-05T00:00:00Z"},
             {"value": CAMPBELL_M6, "label": "CR300_M6 (12096), 2026-10-01 to 2026-10-05",
-             "station": "SIS2024-01", "first": "2026-10-01T00:00:00Z", "last": "2026-10-05T00:00:00Z"},
+             "station": "NUKI-SIS-M6", "first": "2026-10-01T00:00:00Z", "last": "2026-10-05T00:00:00Z"},
         ])
-        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "SIS2024-01"}])
+        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "NUKI-SIS-M6"}])
+
+    def test_old_identifiers_not_matched(self):
+        """the default pattern matches the NUKI-SIS-M<n> identifiers only: not the old SIS2024-0N / NUKI2026-Mx ones"""
+        regex = self.client.station_regex
+        for ident in ("NUKI-SIS-M6", "NUKI-SIS-M13"):
+            self.assertTrue(regex.fullmatch(ident), ident)
+        for ident in ("SIS2024-01", "SIS2024-03", "SIS2024-05", "NUKI2026-M9", "NUKI-SIS-M9-MAST", "NUKI-SIS-M", "QAA2017-01"):
+            self.assertFalse(regex.fullmatch(ident), ident)
+
+    def test_mast9_one_station(self):
+        """NUKI-SIS-M9 is one station with two loggers: the Tekbox before, the Campbell after the logger change (2026-09-19)"""
+        mast = self.client.mast("NUKI-SIS-M9")
+        self.assertEqual(mast["station_identifiers"], ["NUKI-SIS-M9"])
+        self.assertEqual([lg["value"] for lg in mast["loggers"]], [TEKBOX_M9, "serial:NUKI-SIS-M9:12215"])
+        self.assertEqual([lg["station"] for lg in mast["loggers"]], ["NUKI-SIS-M9"] * 2)
+        self.assertEqual([lg["first"] for lg in mast["loggers"]], ["2024-10-14T00:00:00Z", "2026-09-19T00:00:00Z"])
+        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "NUKI-SIS-M9"}])
 
     def test_mast9_two_stations(self):
-        """Mast 9 groups SIS2024-03 (Tekbox) and NUKI2026-M9 (Campbell): loggers from both"""
-        mast = self.client.mast("Mast 9")
-        self.assertEqual(sorted(mast["station_identifiers"]), ["NUKI2026-M9", "SIS2024-03"])
-        self.assertEqual([lg["value"] for lg in mast["loggers"]], [TEKBOX_M9, "serial:NUKI2026-M9:12215"])
-        self.assertEqual([lg["station"] for lg in mast["loggers"]], ["SIS2024-03", "NUKI2026-M9"])
-        self.assertEqual(sorted(p["station"] for p in self.api_requests("v2/metadata")), ["NUKI2026-M9", "SIS2024-03"])
+        """the grouping by name stays (dormant): two stations of one name make one mast with the loggers of both"""
+        meta = self.server.fixtures["metadata"]
+        meta["stations"].append({"id": 98, "identifier": "NUKI-SIS-M90", "name": "NUKI-SIS-M9"})
+        meta["recording_devices"].append({"id": 98, "deveui": "feedbeefcafe0098", "display_name": "Tekbox_old",
+                                          "serial": "", "station_id": 98, "station_identifier": "NUKI-SIS-M90"})
+        mast = self.client.mast("NUKI-SIS-M9")
+        self.assertEqual(sorted(mast["station_identifiers"]), ["NUKI-SIS-M9", "NUKI-SIS-M90"])
+        self.assertEqual(sorted(p["station"] for p in self.api_requests("v2/metadata")), ["NUKI-SIS-M9", "NUKI-SIS-M90"])
 
     def test_mast13_without_tekbox(self):
-        """Mast 13 has only CR300_M13: the Tekbox without measurements is left out"""
-        mast = self.client.mast("Mast 13")
-        self.assertEqual([lg["value"] for lg in mast["loggers"]], ["serial:SIS2024-05:12216"])
+        """NUKI-SIS-M13 has only CR300_M13: the Tekbox without measurements is left out"""
+        mast = self.client.mast("NUKI-SIS-M13")
+        self.assertEqual([lg["value"] for lg in mast["loggers"]], ["serial:NUKI-SIS-M13:12216"])
         self.assertTrue(mast["loggers"][0]["label"].startswith("CR300_M13 (12216), "))
 
     def test_unknown_mast(self):
         """mast() of an unknown name is None, no v2 request"""
-        self.assertIsNone(self.client.mast("Mast 99"))
-        self.assertIsNone(self.client.mast("Qaanaaq borehole 1"))     # not matched by the pattern
+        self.assertIsNone(self.client.mast("NUKI-SIS-M99"))
+        self.assertIsNone(self.client.mast("QAA2017-01"))     # not matched by the pattern
         self.assertEqual(self.api_requests("v2/metadata"), [])
 
     def test_custom_pattern(self):
         """a custom station pattern applies (fullmatch); a mast name without the prefix is kept"""
         c = Client(self.root_url, station_pattern=r"QAA\d{4}-01", start_thread=ManualThreads())
-        self.assertEqual(c.masts(), [{"name": "Qaanaaq borehole 1", "station_identifiers": ["QAA2017-01"]}])
-        self.assertEqual([lg["value"] for lg in c.mast("Qaanaaq borehole 1")["loggers"]], ["serial:QAA2017-01:A522C6"])
-        self.assertEqual(Client(self.root_url, station_pattern="SIS2024-0", start_thread=ManualThreads()).masts(), [])
+        self.assertEqual(c.masts(), [{"name": "QAA2017-01", "station_identifiers": ["QAA2017-01"]}])
+        self.assertEqual([lg["value"] for lg in c.mast("QAA2017-01")["loggers"]], ["serial:QAA2017-01:A522C6"])
+        self.assertEqual(Client(self.root_url, station_pattern="NOPE", start_thread=ManualThreads()).masts(), [])
 
     def test_mast_without_data(self):
         """a mast without data is listed until its v2 metadata is cached, then left out (also stale)"""
@@ -372,13 +393,13 @@ class CatalogueTest(ClientTestCase):
                                                 if not str(k).startswith("41")}
         now = [1000.0]
         background = ManualThreads()
-        c = Client(self.root_url, station_pattern="SIS2024-0[15]", clock=lambda: now[0], start_thread=background)
-        self.assertEqual([m["name"] for m in c.masts()], ["Mast 6", "Mast 13"])     # not known yet
+        c = Client(self.root_url, station_pattern="NUKI-SIS-M(6|13)", clock=lambda: now[0], start_thread=background)
+        self.assertEqual([m["name"] for m in c.masts()], ["NUKI-SIS-M6", "NUKI-SIS-M13"])     # not known yet
         self.assertEqual(self.api_requests("v2/metadata"), [])
-        self.assertEqual(c.mast("Mast 13")["loggers"], [])
-        self.assertEqual([m["name"] for m in c.masts()], ["Mast 6"])
+        self.assertEqual(c.mast("NUKI-SIS-M13")["loggers"], [])
+        self.assertEqual([m["name"] for m in c.masts()], ["NUKI-SIS-M6"])
         now[0] += 601                                           # stale: still known to be empty
-        self.assertEqual([m["name"] for m in c.masts()], ["Mast 6"])
+        self.assertEqual([m["name"] for m in c.masts()], ["NUKI-SIS-M6"])
         n = len(self.server.requests)
         background.run()                    # the refreshes (v1, both stations), one at a time
         self.assertEqual(len(self.server.requests), n + 3)
@@ -387,23 +408,24 @@ class CatalogueTest(ClientTestCase):
         """after the warm-up the mast list leaves out a mast without data"""
         self.server.fixtures["measurements"] = {k: v for k, v in self.server.fixtures["measurements"].items()
                                                 if not str(k).startswith("41")}
-        self.assertEqual([m["name"] for m in self.client.masts()], ["Mast 6", "Mast 9", "Mast 13"])
+        self.assertEqual([m["name"] for m in self.client.masts()], ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"])
         self.background.run()
-        self.assertEqual([m["name"] for m in self.client.masts()], ["Mast 6", "Mast 9"])
+        self.assertEqual([m["name"] for m in self.client.masts()], ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12"])
 
     def test_default_logger(self):
         """default_logger is the logger with the latest last measurement"""
         masts = [self.client.mast(m["name"]) for m in self.client.masts()]
         self.assertEqual([api_client.default_logger(m)["value"] for m in masts],
-                         [CAMPBELL_M6, "serial:NUKI2026-M9:12215", "serial:SIS2024-05:12216"])
+                         [CAMPBELL_M6, "serial:NUKI-SIS-M7:12217", "serial:NUKI-SIS-M9:12215",
+                          "serial:NUKI-SIS-M12:12094", "serial:NUKI-SIS-M13:12216"])
         self.assertIsNone(api_client.default_logger({"loggers": []}))
-        self.assertIsNone(api_client.default_logger({"name": "Mast 6"}))
+        self.assertIsNone(api_client.default_logger({"name": "NUKI-SIS-M6"}))
 
     def test_bad_metadata(self):
         """metadata of an unexpected shape (v1 or v2) fails with the invalid text"""
         self.server.force_if = ({"path": "/v2/metadata"}, (200, {"recording_devices": "nope"}))
         with self.assertLogs("nuki.v2.api", level="WARNING"), self.assertRaises(ApiError) as cm:
-            self.client.mast("Mast 6")
+            self.client.mast("NUKI-SIS-M6")
         self.assertEqual(str(cm.exception), texts.API_INVALID)
         self.server.force = (200, {"stations": "nope"})
         self.client.clear_cache()
@@ -424,7 +446,7 @@ class BackgroundTest(ClientTestCase):
         before = metadata_threads()
         c = self.threaded()
         c.metadata_v1()
-        c.metadata_v2("SIS2024-01")
+        c.metadata_v2("NUKI-SIS-M6")
         self.assertEqual(metadata_threads(), before)
         c.masts()
         self.assertTrue(c.wait_background(10))
@@ -440,28 +462,29 @@ class BackgroundTest(ClientTestCase):
         c.masts()
         self.assertLess(time.perf_counter() - t0, 0.05 + 0.1)          # did not wait for the warm-up
         self.assertTrue(c.wait_background(10))
-        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "SIS2024-01"}, {"station": "NUKI2026-M9"},
-                                                            {"station": "SIS2024-03"}, {"station": "SIS2024-05"}])
+        self.assertEqual(self.api_requests("v2/metadata"), [{"station": "NUKI-SIS-M6"}, {"station": "NUKI-SIS-M7"},
+                                                            {"station": "NUKI-SIS-M9"}, {"station": "NUKI-SIS-M12"},
+                                                            {"station": "NUKI-SIS-M13"}])
         self.assertEqual(self.server.max_in_flight, 1)
         n = len(self.server.requests)
         c.masts()
-        c.mast("Mast 9")
+        c.mast("NUKI-SIS-M9")
         self.assertTrue(c.wait_background(10))
         self.assertEqual(len(self.server.requests), n)                  # all fresh: nothing more
 
     def test_first_load_fast(self):
-        """slow API: mast list + Mast 6's loggers in about 2 requests' time, none sent twice"""
+        """slow API: mast list + NUKI-SIS-M6's loggers in about 2 requests' time, none sent twice"""
         self.server.delay = 0.3
         c = self.threaded()
         t0 = time.perf_counter()
         c.masts()
-        mast = c.mast("Mast 6")
+        mast = c.mast("NUKI-SIS-M6")
         elapsed = time.perf_counter() - t0
         self.assertEqual([lg["value"] for lg in mast["loggers"]], [TEKBOX_M6, CAMPBELL_M6])
         self.assertLess(elapsed, 0.3 * 3)           # before T17: 5 requests (1.5 s)
         self.assertTrue(c.wait_background(10))
         stations = [p["station"] for p in self.api_requests("v2/metadata")]
-        self.assertEqual(sorted(stations), ["NUKI2026-M9", "SIS2024-01", "SIS2024-03", "SIS2024-05"])
+        self.assertEqual(sorted(stations), ["NUKI-SIS-M12", "NUKI-SIS-M13", "NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9"])
 
     def stale_client(self):
         now = [1000.0]
@@ -520,11 +543,11 @@ class BackgroundTest(ClientTestCase):
         self.server.delay = 0.2
         c = self.threaded()
         t0 = time.perf_counter()
-        c.metadata_v2("SIS2024-01")
+        c.metadata_v2("NUKI-SIS-M6")
         self.assertGreaterEqual(time.perf_counter() - t0, 0.2)
         self.server.force = INTERNAL
         with self.assertLogs("nuki.v2.api", level="WARNING"), self.assertRaises(ApiError):
-            c.metadata_v2("SIS2024-03")
+            c.metadata_v2("NUKI-SIS-M9")
         self.assertTrue(c.wait_background(1))
         self.assertEqual(len(self.api_requests("v2/metadata")), 2)
 
@@ -537,9 +560,9 @@ class BackgroundTest(ClientTestCase):
             self.assertTrue(c.wait_background(10))
         self.assertEqual((len(logs.records), len(self.api_requests("v2/metadata"))), (1, 1))
         self.server.force_if = None
-        self.assertEqual([m["name"] for m in c.masts()], ["Mast 6", "Mast 9", "Mast 13"])
+        self.assertEqual([m["name"] for m in c.masts()], ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"])
         self.assertTrue(c.wait_background(10))
-        self.assertEqual(len(self.api_requests("v2/metadata")), 1 + 4)
+        self.assertEqual(len(self.api_requests("v2/metadata")), 1 + 5)
 
     def test_thread_start_failure(self):
         """a worker that cannot start: one WARNING, the request is served"""
@@ -547,7 +570,7 @@ class BackgroundTest(ClientTestCase):
             raise RuntimeError("can't start new thread")
         c = Client(self.root_url, start_thread=broken)
         with self.assertLogs("nuki.v2.api", level="WARNING"):
-            self.assertEqual(len(c.masts()), 3)
+            self.assertEqual(len(c.masts()), 5)
 
 
 # ---- chunks -----------------------------------------------------------------------------------
@@ -679,7 +702,7 @@ class RawDataTest(ClientTestCase):
         """raw: a Campbell is selected by station and serial; each column keeps only its own points"""
         result = self.client.raw(CAMPBELL_M6, "2026-10-01", "2026-10-01", now=NOW)
         self.assertEqual([(p["station"], p["serial"]) for p in self.api_requests("measurements/raw")],
-                         [("SIS2024-01", "12096")])
+                         [("NUKI-SIS-M6", "12096")])
         x = result.series["12096__Dual Axis Inclinometer__XAngle"]
         battery = result.series["12096__BatteryVoltage__BatteryVoltage"]
         self.assertEqual((len(battery.time), len(x.time)), (8, 4))     # 3-hourly and 6-hourly

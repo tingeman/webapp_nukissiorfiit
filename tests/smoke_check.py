@@ -8,8 +8,8 @@ tests/run.sh (docker exec <app> python /tests/smoke_check.py <check>), against t
              index.html, data.json and plotly.min.js are served at the new path, README.txt
              is 404
   v2callback POST /app/nuki/_dash-update-component for the phase 2 page's callbacks in
-             the order the page runs them: load_masts (Mast 6, Mast 9, Mast 13, without loggers),
-             fill_loggers (Mast 6: its loggers into the masts store, default the Campbell, the
+             the order the page runs them: load_masts (NUKI-SIS-M6, 7, 9, 12, 13, without loggers),
+             fill_loggers (NUKI-SIS-M6: its loggers into the masts store, default the Campbell, the
              logger with the latest data), set_period (its
              first..last day), load_data Daily (one figure: ground temperature, weather,
              pressure in kPa, the two angles, sensor temperature, battery; one line of
@@ -20,11 +20,11 @@ tests/run.sh (docker exec <app> python /tests/smoke_check.py <check>), against t
              (on the last day), zoom_data on a window of the Full figure (its traces
              patched, the window recorded in the view), the clientside profile callback
              (registered in _dash-dependencies, assets/profile.js served), and "All
-             loggers" of Mast 6 in Daily (the dropdown's last option, the period over both
+             loggers" of NUKI-SIS-M6 in Daily (the dropdown's last option, the period over both
              loggers, one line per depth over both, a dashed line at the logger change)
   v2download POST /app/nuki/_dash-update-component for the download card: the checklists
-             of Mast 6 (both loggers and "All" ticked), the year dropdowns (2026..2026) and the
-             button (All, 2026): dcc.send_bytes data of nuki_Mast_6_2026-2026.xlsx that opens
+             of NUKI-SIS-M6 (both loggers and "All" ticked), the year dropdowns (2026..2026) and the
+             button (All, 2026): dcc.send_bytes data of nuki_NUKI-SIS-M6_2026-2026.xlsx that opens
              with openpyxl, with the Info sheet and a full and a daily sheet per logger (33
              and 5 data rows)
 """
@@ -42,7 +42,7 @@ import numpy as np
 BASE = "http://127.0.0.1:8050/app/nuki/"
 
 TEKBOX_M6 = "deveui:feedbeefcafe0002"      # device 10, 2026-09-01..05
-CAMPBELL_M6 = "serial:SIS2024-01:12096"    # device 11, 2026-10-01..05
+CAMPBELL_M6 = "serial:NUKI-SIS-M6:12096"    # device 11, 2026-10-01..05
 
 
 def fail(msg):
@@ -199,7 +199,7 @@ def v2_load(logger, start, end, resolution, masts=None):
         fail(f"v2 {resolution}: date tick labels not on every row")
     heading = text_of(r["data-heading"]["children"])
     mode = "Daily means" if resolution == "daily" else "Full resolution"
-    if heading != f"Mast 6 · SIS2024-01 · CR300_M6 (12096) · {mode} · {start} to {end}":
+    if heading != f"NUKI-SIS-M6 · CR300_M6 (12096) · {mode} · {start} to {end}":
         fail(f"v2 {resolution}: heading {heading!r}")
     slider = r["profile-day"]
     if slider["value"] != slider["max"] or slider["max"] - slider["min"] != 4 or r["profile-note"]["children"]:
@@ -242,9 +242,9 @@ def check_v2_profile():
 
 
 def check_v2_all_loggers(masts):
-    """All loggers of Mast 6, Daily: the period over both loggers, the ground temperature
+    """All loggers of NUKI-SIS-M6, Daily: the period over both loggers, the ground temperature
     lines over both, broken at the change, one dashed line at the Campbell's first day."""
-    value = "all:Mast 6"
+    value = "all:NUKI-SIS-M6"
     props = ["min_date_allowed", "max_date_allowed", "start_date", "end_date"]
     r = v2_call([("period", p) for p in props] + [("period", "initial_visible_month")],
                 [("logger", "value", value)], state=[("masts", "data", masts)])
@@ -272,14 +272,14 @@ def check_v2_callback():
                 [("url", "pathname", "/app/nuki/")])
     masts = r["masts"]["data"]
     names = [o["value"] for o in r["mast"]["options"]]
-    if names != ["Mast 6", "Mast 9", "Mast 13"] or r["mast"]["value"] != "Mast 6":
+    if names != ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"] or r["mast"]["value"] != "NUKI-SIS-M6":
         fail(f"v2 masts: options {names}, value {r['mast']['value']!r}, message {r['masts-message']['children']}")
     if any("loggers" in m for m in masts):
         fail(f"v2 masts: the mast list carries loggers: {json.dumps(masts)[:300]}")
-    r = v2_fill_loggers("Mast 6", masts)
+    r = v2_fill_loggers("NUKI-SIS-M6", masts)
     masts = r["masts"]["data"]
-    if r["logger"]["value"] != CAMPBELL_M6 or len(r["logger"]["options"]) != 3             or r["logger"]["options"][-1] != {"label": "All loggers", "value": "all:Mast 6"}:
-        fail(f"v2 Mast 6 loggers: {r['logger']}")
+    if r["logger"]["value"] != CAMPBELL_M6 or len(r["logger"]["options"]) != 3             or r["logger"]["options"][-1] != {"label": "All loggers", "value": "all:NUKI-SIS-M6"}:
+        fail(f"v2 NUKI-SIS-M6 loggers: {r['logger']}")
     props = ["min_date_allowed", "max_date_allowed", "start_date", "end_date"]
     r = v2_call([("period", p) for p in props] + [("period", "initial_visible_month")],
                 [("logger", "value", CAMPBELL_M6)], state=[("masts", "data", masts)])
@@ -304,9 +304,9 @@ def check_v2_callback():
             or "view" not in r:
         fail(f"v2 zoom: {json.dumps(r)[:300]}")
     n_all = check_v2_all_loggers(masts)
-    print(f"OK v2: 3 masts, Mast 6 default {CAMPBELL_M6}, period {period[2]}..{period[3]}, "
+    print(f"OK v2: 5 masts, NUKI-SIS-M6 default {CAMPBELL_M6}, period {period[2]}..{period[3]}, "
           f"{len(V2_ROWS)} rows Daily (no bands) and Full ({len(view['keys'])} lines), zoom patched, "
-          f"profile store and slider, clientside nuki.{profile_fn}; All loggers of Mast 6: {n_all} rows, "
+          f"profile store and slider, clientside nuki.{profile_fn}; All loggers of NUKI-SIS-M6: {n_all} rows, "
           f"one change marker")
 
 
@@ -319,25 +319,25 @@ def check_v2_download():
 
     r = v2_call([("masts", "data"), ("mast", "options"), ("mast", "value"), ("masts-message", "children")],
                 [("url", "pathname", "/app/nuki/")])
-    masts = v2_fill_loggers("Mast 6", r["masts"]["data"])["masts"]["data"]
+    masts = v2_fill_loggers("NUKI-SIS-M6", r["masts"]["data"])["masts"]["data"]
     r = v2_call([("download-loggers", "options"), ("download-loggers", "value"), ("download-all", "value")],
                 [("masts", "data", masts), ("download-all", "value", []), ("download-loggers", "value", [])],
-                state=[("mast", "value", "Mast 6")])
+                state=[("mast", "value", "NUKI-SIS-M6")])
     ticked = r["download-loggers"]["value"]
     if ticked != [TEKBOX_M6, CAMPBELL_M6] or r["download-all"]["value"] != ["all"]:
         fail(f"v2 download checklists: {r}")
     r = v2_call([("download-from", "options"), ("download-from", "value"), ("download-to", "options"),
                  ("download-to", "value")], [("download-loggers", "value", ticked)],
-                state=[("mast", "value", "Mast 6"), ("masts", "data", masts)])
+                state=[("mast", "value", "NUKI-SIS-M6"), ("masts", "data", masts)])
     years = (r["download-from"]["value"], r["download-to"]["value"])
     if years != (2026, 2026):
         fail(f"v2 download years: {r}")
     r = v2_call([("download-file", "data"), ("download-message", "children")], [("download-button", "n_clicks", 1)],
-                state=[("mast", "value", "Mast 6"), ("download-loggers", "value", ticked),
+                state=[("mast", "value", "NUKI-SIS-M6"), ("download-loggers", "value", ticked),
                        ("download-from", "value", years[0]), ("download-to", "value", years[1]),
                        ("masts", "data", masts)])
     data = r.get("download-file", {}).get("data") or {}
-    if data.get("filename") != "nuki_Mast_6_2026-2026.xlsx" or not data.get("base64"):
+    if data.get("filename") != "nuki_NUKI-SIS-M6_2026-2026.xlsx" or not data.get("base64"):
         fail(f"v2 download: {json.dumps(r)[:300]}")
     content = base64.b64decode(data["content"])
     try:
@@ -349,7 +349,7 @@ def check_v2_download():
     n = [sum(1 for _ in wb[name].iter_rows()) - 1 for name in V2_SHEETS[1:]]
     if n != [33, 5, 33, 5]:
         fail(f"v2 download: data rows {n}, expected [33, 5, 33, 5]")
-    print(f"OK v2 download: Mast 6, All, 2026: {data['filename']}, {len(content)} bytes, sheets {V2_SHEETS}, "
+    print(f"OK v2 download: NUKI-SIS-M6, All, 2026: {data['filename']}, {len(content)} bytes, sheets {V2_SHEETS}, "
           f"data rows {n}")
 
 

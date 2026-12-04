@@ -4,12 +4,15 @@ Plan: [PLAN_v2-switchover.md](PLAN_v2-switchover.md). Branch: `agent-v2-switchov
 
 ## Now
 
-Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: T2 (implementer), not started. Next: T3.
+Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Current: T3 (review, user steps). T2 validated by the orchestrator 2026-12-04 after the Docker upgrade: image rebuilt, full run.sh 264 passed.  Next: owner's answers to Open questions, ff-merge, release 2026.5.
 
 ## Done
+- T2 2026-12-04: default NUKI_STATION_PATTERN `^NUKI-SIS-M[0-9]+$` (config, api_client, env example); fixtures regenerated on the production layout (NUKI-SIS-M6/M7/M9/M12/M13, names = identifiers, Mast 9 one station with the logger change at 2026-09-19, GIOS-SIS and QAA2017-01 filtered out); dormant two-station grouping kept, tested with a synthetic duplicate-name station; heading leaves out the station when it equals the mast name; full run.sh 264 passed - (this commit)
 - T1 2026-12-04: v2 page at /app/nuki/ (app.py = server + v2 mount only), classic page, db_connector.py and two legacy scripts removed with their tests (test_app, test_db_connector); 301 redirects from /app/nuki/v2[/], /app/nuki/v2/v0p1-review[/<name>] and other /app/nuki/v2/<path> (Dash-internal old paths 404); review page at /app/nuki/v0p1-review/; texts without 'classic'/'new page'; smoke check `redirects`; full run.sh 261 passed - (this commit)
 
 ## Open questions
+
+- T2: production station names are the identifiers (`NUKI-SIS-M6` ...), so the mast dropdown, headings and download file names (`nuki_NUKI-SIS-M6_2026-2026.xlsx`) show them, as you decided on 2026-11-26 (monitoring_db runbook step 0). Texts that still say "Mast" on their own: the dropdown label `MAST = "Mast"` (texts.py:22), the xlsx Info row `XLSX_MAST = "Mast"` (now holding NUKI-SIS-M6), the V0.1 note "Masts 6, 7 and 9", and generic phrases ("Choose a mast", ...). Kept; say if you want e.g. "Station" instead, or friendly labels ("Mast 6") derived from the identifier.
 
 - T1 (agent default): page title now "Nukissiorfiit masts", badge "In development", intro without "new layout" (it is the only page). Keep the badge, or drop it?
 - T1 (agent default): old Dash-internal paths under /app/nuki/v2/ (`_dash-*`, assets) answer 404, not a redirect, so a tab left open on the old page shows a callback error once and needs a reload.

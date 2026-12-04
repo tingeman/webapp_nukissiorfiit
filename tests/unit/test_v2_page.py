@@ -22,9 +22,9 @@ from v2 import api_client, callbacks, figures, texts  # noqa: E402
 from v2.api_client import Client  # noqa: E402
 
 TEKBOX_M6 = "deveui:feedbeefcafe0002"          # device 10, 2026-09-01..05
-CAMPBELL_M6 = "serial:SIS2024-01:12096"        # device 11, 2026-10-01..05
-CAMPBELL_M13 = "serial:SIS2024-05:12216"       # device 41, 2026-10-01..05, 4 depths
-SISIMIUT_TEST = "serial:SIS2024-07:12096"      # device 60: battery and ground temperature only
+CAMPBELL_M6 = "serial:NUKI-SIS-M6:12096"        # device 11, 2026-10-01..05
+CAMPBELL_M13 = "serial:NUKI-SIS-M13:12216"       # device 41, 2026-10-01..05, 4 depths
+SISIMIUT_TEST = "serial:GIOS-SIS:12096"      # device 60: battery and ground temperature only
 BOOTSTRAP_SHA256 = "d85327d99c7a3ee1f9b5d0500d1370acea3ad2db39c163c2f51f232baedbdede"   # as webapp_grl_tsp
 
 CAMPBELL_ROWS = [texts.ROW_GROUND, texts.ROW_AIR, texts.ROW_HUMIDITY, texts.ROW_PRESSURE,
@@ -347,10 +347,10 @@ class AssetsTest(unittest.TestCase):
 
 class SelectorTest(PageTestCase):
     def test_masts(self):
-        """page load: the masts from the catalogue (Mast 6, 9, 13), the first one chosen, no message"""
+        """page load: the masts from the catalogue (NUKI-SIS-M6, 7, 9, 12, 13 by number), the first one chosen, no message"""
         r = self.masts()
-        self.assertEqual([o["value"] for o in r["mast"]["options"]], ["Mast 6", "Mast 9", "Mast 13"])
-        self.assertEqual(r["mast"]["value"], "Mast 6")
+        self.assertEqual([o["value"] for o in r["mast"]["options"]], ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"])
+        self.assertEqual(r["mast"]["value"], "NUKI-SIS-M6")
         self.assertIsNone(r["masts-message"]["children"])
 
     def test_masts_error(self):
@@ -361,21 +361,21 @@ class SelectorTest(PageTestCase):
         self.assertIn("boom", text_of(r["masts-message"]["children"]))
 
     def test_loggers_default_latest(self):
-        """mast -> its loggers, default the logger with the latest data (Mast 6: the Campbell; Mast 13: CR300_M13 only)"""
+        """mast -> its loggers, default the logger with the latest data (NUKI-SIS-M6: the Campbell; NUKI-SIS-M13: CR300_M13 only)"""
         masts = self.masts()["masts"]["data"]
 
         def loggers(name):
             r = self.fill_loggers(name, masts)
             return [o["value"] for o in r["logger"]["options"]], r["logger"]["value"]
-        options, value = loggers("Mast 6")
+        options, value = loggers("NUKI-SIS-M6")
         self.assertEqual(sorted(options[:-1]), sorted([TEKBOX_M6, CAMPBELL_M6]))
-        self.assertEqual(options[-1], "all:Mast 6")          # All loggers (T11), last
+        self.assertEqual(options[-1], "all:NUKI-SIS-M6")          # All loggers (T11), last
         self.assertEqual(value, CAMPBELL_M6)
-        self.assertEqual(loggers("Mast 13"), ([CAMPBELL_M13], CAMPBELL_M13))
+        self.assertEqual(loggers("NUKI-SIS-M13"), ([CAMPBELL_M13], CAMPBELL_M13))
 
     def test_period_from_logger(self):
         """logger -> date picker limits and range = the logger's first..last measurement day"""
-        masts = self.fill_loggers("Mast 6", self.masts()["masts"]["data"])["masts"]["data"]
+        masts = self.fill_loggers("NUKI-SIS-M6", self.masts()["masts"]["data"])["masts"]["data"]
         props = ["min_date_allowed", "max_date_allowed", "start_date", "end_date", "initial_visible_month"]
         r = self.call([("period", p) for p in props], [("logger", "value", TEKBOX_M6)],
                       state=[("masts", "data", masts)])
@@ -384,36 +384,39 @@ class SelectorTest(PageTestCase):
 
 
     def test_first_load_requests(self):
-        """first load: 1 /v1/metadata, then v2 only for Mast 6's station; the warm-up after, one at a time"""
+        """first load: 1 /v1/metadata, then v2 only for NUKI-SIS-M6's station; the warm-up after, one at a time"""
         r = self.masts()
         self.assertEqual([p for p, _ in self.server.requests], ["/mdb/api/v1/metadata"])
-        self.assertEqual(r["masts"]["data"], [{"name": "Mast 6", "station_identifiers": ["SIS2024-01"]},
-                                              {"name": "Mast 9", "station_identifiers": ["NUKI2026-M9", "SIS2024-03"]},
-                                              {"name": "Mast 13", "station_identifiers": ["SIS2024-05"]}])
-        r = self.fill_loggers("Mast 6", r["masts"]["data"])
-        self.assertEqual(self.api_requests("metadata"), [{}, {"station": "SIS2024-01"}])
+        self.assertEqual(r["masts"]["data"], [{"name": "NUKI-SIS-M6", "station_identifiers": ["NUKI-SIS-M6"]},
+                                              {"name": "NUKI-SIS-M7", "station_identifiers": ["NUKI-SIS-M7"]},
+                                              {"name": "NUKI-SIS-M9", "station_identifiers": ["NUKI-SIS-M9"]},
+                                              {"name": "NUKI-SIS-M12", "station_identifiers": ["NUKI-SIS-M12"]},
+                                              {"name": "NUKI-SIS-M13", "station_identifiers": ["NUKI-SIS-M13"]}])
+        r = self.fill_loggers("NUKI-SIS-M6", r["masts"]["data"])
+        self.assertEqual(self.api_requests("metadata"), [{}, {"station": "NUKI-SIS-M6"}])
         self.assertEqual(r["logger"]["value"], CAMPBELL_M6)
         mast6 = r["masts"]["data"][0]
         self.assertEqual([lg["value"] for lg in mast6["loggers"]], [TEKBOX_M6, CAMPBELL_M6])
-        self.assertNotIn("loggers", r["masts"]["data"][1])
+        self.assertNotIn("loggers", r["masts"]["data"][2])
         self.assertIsNone(r["masts-message"]["children"])
         # the background warm-up (run here by the test): the other included stations, in mast order
         self.assertEqual(self.background.run(), 1)
         self.assertEqual(self.api_requests("v2/metadata")[1:],
-                         [{"station": "NUKI2026-M9"}, {"station": "SIS2024-03"}, {"station": "SIS2024-05"}])
+                         [{"station": "NUKI-SIS-M7"}, {"station": "NUKI-SIS-M9"}, {"station": "NUKI-SIS-M12"},
+                          {"station": "NUKI-SIS-M13"}])
         self.assertEqual(self.server.max_in_flight, 1)
         n = len(self.server.requests)
-        r9 = self.fill_loggers("Mast 9", r["masts"]["data"])       # another mast: from the cache
+        r9 = self.fill_loggers("NUKI-SIS-M9", r["masts"]["data"])       # another mast: from the cache
         self.assertEqual(len(self.server.requests), n)
         self.assertEqual([o["value"] for o in r9["logger"]["options"]],
-                         ["deveui:feedbeefcafe0001", "serial:NUKI2026-M9:12215", "all:Mast 9"])
+                         ["deveui:feedbeefcafe0001", "serial:NUKI-SIS-M9:12215", "all:NUKI-SIS-M9"])
         self.assertEqual(self.background.run(), 0)                  # nothing left to warm up
 
     def test_loggers_error(self):
         """loggers not available: an alert, no options, the store unchanged"""
         masts = self.masts()["masts"]["data"]
         self.server.force = (500, {"error": {"code": "INTERNAL_ERROR", "message": "boom", "details": {}}})
-        r = self.fill_loggers("Mast 6", masts)
+        r = self.fill_loggers("NUKI-SIS-M6", masts)
         self.assertEqual((r["logger"]["options"], r["logger"]["value"]), ([], None))
         self.assertNotIn("masts", r)
         self.assertIn("boom", text_of(r["masts-message"]["children"]))
@@ -423,7 +426,7 @@ class SelectorTest(PageTestCase):
         """a mast not in the store: no options, no request"""
         masts = self.masts()["masts"]["data"]
         n = len(self.server.requests)
-        r = self.fill_loggers("Mast 99", masts)
+        r = self.fill_loggers("NUKI-SIS-M99", masts)
         self.assertEqual((r["logger"]["options"], r["logger"]["value"]), ([], None))
         self.assertEqual(len(self.server.requests), n)
 
@@ -432,9 +435,9 @@ class SelectorTest(PageTestCase):
         self.server.fixtures["measurements"] = {k: v for k, v in self.server.fixtures["measurements"].items()
                                                 if not str(k).startswith("41")}
         names = [o["value"] for o in self.masts()["mast"]["options"]]
-        self.assertEqual(names, ["Mast 6", "Mast 9", "Mast 13"])
+        self.assertEqual(names, ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12", "NUKI-SIS-M13"])
         self.background.run()
-        self.assertEqual([o["value"] for o in self.masts()["mast"]["options"]], ["Mast 6", "Mast 9"])
+        self.assertEqual([o["value"] for o in self.masts()["mast"]["options"]], ["NUKI-SIS-M6", "NUKI-SIS-M7", "NUKI-SIS-M9", "NUKI-SIS-M12"])
 
 # ---- Daily and Full ---------------------------------------------------------------------------
 
@@ -743,16 +746,16 @@ class HeadingTest(PageTestCase):
     def test_single_logger(self):
         """the heading names the drawn data: mast, station, logger, Daily/Full and the period shown"""
         self.load_all(CAMPBELL_M6, "2026-10-01", "2026-10-05", masts=self.catalogue)
-        self.assertEqual(self.heading(), "Mast 6 · SIS2024-01 · CR300_M6 (12096) · Daily means · 2026-10-01 to 2026-10-05")
+        self.assertEqual(self.heading(), "NUKI-SIS-M6 · CR300_M6 (12096) · Daily means · 2026-10-01 to 2026-10-05")
         self.load_all(CAMPBELL_M6, "2024-01-01", "2026-10-05", "full", masts=self.catalogue)
-        self.assertEqual(self.heading(), "Mast 6 · SIS2024-01 · CR300_M6 (12096) · Full resolution · 2025-10-06 to 2026-10-05")
+        self.assertEqual(self.heading(), "NUKI-SIS-M6 · CR300_M6 (12096) · Full resolution · 2025-10-06 to 2026-10-05")
 
     def test_all_loggers(self):
         """All loggers: the mast, its stations and the loggers drawn"""
-        self.load_all("all:Mast 6", "2026-09-01", "2026-10-05", masts=self.catalogue)
-        self.assertEqual(self.heading(), "Mast 6 · SIS2024-01 · All loggers: Tekbox_TBSL1_3 (feedbeefcafe0002); "
+        self.load_all("all:NUKI-SIS-M6", "2026-09-01", "2026-10-05", masts=self.catalogue)
+        self.assertEqual(self.heading(), "NUKI-SIS-M6 · All loggers: Tekbox_TBSL1_3 (feedbeefcafe0002); "
                                          "CR300_M6 (12096) · Daily means · 2026-09-01 to 2026-10-05")
-        self.load_all("all:Mast 6", "2026-10-01", "2026-10-05", masts=self.catalogue)
+        self.load_all("all:NUKI-SIS-M6", "2026-10-01", "2026-10-05", masts=self.catalogue)
         self.assertIn("All loggers: CR300_M6 (12096) · ", self.heading())
 
     def test_error_clears(self):
@@ -765,7 +768,7 @@ class HeadingTest(PageTestCase):
         self.assertIsNone(store)
         self.assertEqual(self.loaded["profile-body"]["style"], {"display": "none"})
         text = self.heading()
-        self.assertTrue(text.startswith("Mast 13 · SIS2024-05 · CR300_M13 (12216) · Daily means · 2026-10-01 to 2026-10-05"), text)
+        self.assertTrue(text.startswith("NUKI-SIS-M13 · CR300_M13 (12216) · Daily means · 2026-10-01 to 2026-10-05"), text)
         self.assertIn(texts.HEADING_FAILED.format(reason=texts.API_TIMEOUT), text)
         self.server.force = None
         fig, *_ = self.load_all(CAMPBELL_M6, "2025-01-01", "2025-01-10", masts=self.catalogue)
@@ -775,10 +778,10 @@ class HeadingTest(PageTestCase):
     def test_zoom_heading(self):
         """a zoom in Full rewrites the heading's period to the window drawn; the profile store names its mast and logger"""
         *_, view, store = self.load_all(CAMPBELL_M6, "2026-10-01", "2026-10-05", "full", masts=self.catalogue)
-        self.assertEqual(store["source"], "Mast 6 · SIS2024-01 · CR300_M6 (12096)")
+        self.assertEqual(store["source"], "NUKI-SIS-M6 · CR300_M6 (12096)")
         r = self.zoom({"xaxis.range[0]": "2026-10-02 00:00:00", "xaxis.range[1]": "2026-10-03 12:00:00"}, view)
         self.assertEqual(text_of(r["data-heading"]["children"]),
-                         "Mast 6 · SIS2024-01 · CR300_M6 (12096) · Full resolution · 2026-10-02 00:00 to 2026-10-03 12:00")
+                         "NUKI-SIS-M6 · CR300_M6 (12096) · Full resolution · 2026-10-02 00:00 to 2026-10-03 12:00")
 
 
 # ---- the Daily/Full switch keeps the zoom (T16) ------------------------------------------------
@@ -851,9 +854,9 @@ class SwitchTest(PageTestCase):
     def test_all_loggers_daily_to_full_zoomed(self):
         """All loggers, Daily -> Full zoomed into one logger's days: 1 /raw (that logger, the window) + the profile's /daily per logger with data in its days"""
         masts = self.catalogue_store()
-        *_, view = self.load_all("all:Mast 6", "2026-09-01", "2026-10-05", masts=masts)
+        *_, view = self.load_all("all:NUKI-SIS-M6", "2026-09-01", "2026-10-05", masts=masts)
         view = dict(view, window=["2026-10-02T00:00:00+00:00", "2026-10-03T00:00:00+00:00"])
-        fig, info, message, new_view, store = self.switch("all:Mast 6", "2026-09-01", "2026-10-05", "full", view, masts)
+        fig, info, message, new_view, store = self.switch("all:NUKI-SIS-M6", "2026-09-01", "2026-10-05", "full", view, masts)
         daily, raw = self.measurement_requests()
         self.assertEqual([(p["start"], p["end"]) for p in raw], [("2026-10-02T00:00:00Z", "2026-10-03T00:00:00Z")])
         self.assertEqual(raw[0].get("serial"), "12096")

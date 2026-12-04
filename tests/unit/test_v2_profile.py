@@ -248,7 +248,7 @@ class NoGroundTest(ProfileCase):
         meta_ = self.server.fixtures["metadata"]
         sensors = {s["id"] for s in meta_["sensors"]
                    if s["recording_device_id"] == 11 and s["name"].startswith("GroundTemp")}
-        for ts in meta_["timeseries"]:      # the Campbell of Mast 6 without ground data
+        for ts in meta_["timeseries"]:      # the Campbell of NUKI-SIS-M6 without ground data
             if ts["sensor_id"] in sensors:
                 self.server.fixtures["measurements"].pop(ts["id"], None)
 

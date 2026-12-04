@@ -13,8 +13,8 @@ from urllib.parse import urlencode
 from support import FIXTURES, fake_api
 
 RAW = "/mdb/api/v2/measurements/raw"
-TB6 = "feedbeefcafe0002"          # Mast 6 Tekbox (device 10), data 2026-09-01..05
-TB13 = "feedbeefcafe0008"         # Mast 13 Tekbox (device 40), no measurements
+TB6 = "feedbeefcafe0002"          # NUKI-SIS-M6 Tekbox (device 10), data 2026-09-01..05
+TB13 = "feedbeefcafe0008"         # NUKI-SIS-M13 Tekbox (device 40), no measurements
 
 
 class StubTestCase(unittest.TestCase):
@@ -89,15 +89,15 @@ class MetadataTest(StubTestCase):
 
     def test_v2_narrowing(self):
         """v2 metadata station/serial narrow the lists (station by identifier or by a unique name)"""
-        body = self.ok("/mdb/api/v2/metadata", station="SIS2024-01")
-        self.assertEqual([s["identifier"] for s in body["stations"]], ["SIS2024-01"])
+        body = self.ok("/mdb/api/v2/metadata", station="NUKI-SIS-M6")
+        self.assertEqual([s["identifier"] for s in body["stations"]], ["NUKI-SIS-M6"])
         self.assertEqual(sorted(d["id"] for d in body["recording_devices"]), [10, 11])
         self.assertEqual({s["recording_device_id"] for s in body["sensors"]}, {10, 11})
         sensor_ids = {s["id"] for s in body["sensors"]}
         self.assertTrue(all(t["sensor_id"] in sensor_ids for t in body["timeseries"]))
-        body = self.ok("/mdb/api/v2/metadata", station="SIS2024-07", serial="12096")
+        body = self.ok("/mdb/api/v2/metadata", station="GIOS-SIS", serial="12096")
         self.assertEqual([d["id"] for d in body["recording_devices"]], [60])
-        body = self.ok("/mdb/api/v1/metadata", station="Nukissiorfiit Mast 6")
+        body = self.ok("/mdb/api/v1/metadata", station="NUKI-SIS-M6")
         self.assertEqual(sorted(d["id"] for d in body["recording_devices"]), [10, 11])
 
     def test_metadata_errors(self):
@@ -106,8 +106,12 @@ class MetadataTest(StubTestCase):
                          {"params": ["start"]})
         self.error("/mdb/api/v2/metadata", 404, "STATION_NOT_FOUND", station="NOPE")
         self.error("/mdb/api/v2/metadata", 400, "AMBIGUOUS_SELECTOR", serial="12096")
-        err = self.error("/mdb/api/v2/metadata", 400, "AMBIGUOUS_SELECTOR", station="Nukissiorfiit Mast 9")
-        self.assertEqual(err["details"]["stations"], ["SIS2024-03", "NUKI2026-M9"])
+        # two stations with one name that is no identifier (the stub answers like the real API)
+        self.server.fixtures["metadata"]["stations"] += [
+            {"id": 98, "identifier": "SYN-A", "name": "Shared name"},
+            {"id": 99, "identifier": "SYN-B", "name": "Shared name"}]
+        err = self.error("/mdb/api/v2/metadata", 400, "AMBIGUOUS_SELECTOR", station="Shared name")
+        self.assertEqual(err["details"]["stations"], ["SYN-A", "SYN-B"])
 
 
 class RawTest(StubTestCase):
@@ -159,12 +163,12 @@ class RawTest(StubTestCase):
 
     def test_serial_station(self):
         """v2 raw: serial + station selects that station's device with a shared serial (keys get the serial prefix)"""
-        body = self.raw(serial="12096", station="SIS2024-01", start="2026-10-01T00:00:00Z", end="2026-10-01T00:00:00Z")
+        body = self.raw(serial="12096", station="NUKI-SIS-M6", start="2026-10-01T00:00:00Z", end="2026-10-01T00:00:00Z")
         self.assertEqual({c["recording_device_id"] for c in body["columns"]}, {11})
         # As the real API: with station given (also together with serial) the keys are prefixed
         self.assertEqual(self.column(body, "12096__BatteryVoltage__BatteryVoltage"), [13.0])
         self.assertEqual(body["meta"]["column_key_pattern"], "<device>__<sensor.name>__<timeseries.name>")
-        body = self.raw(serial="12096", station="SIS2024-07", start="2026-10-01T00:00:00Z", end="2026-10-01T00:00:00Z")
+        body = self.raw(serial="12096", station="GIOS-SIS", start="2026-10-01T00:00:00Z", end="2026-10-01T00:00:00Z")
         self.assertEqual({c["recording_device_id"] for c in body["columns"]}, {60})
         body = self.raw(serial="12216", start="2026-10-01T00:00:00Z", end="2026-10-01T00:00:00Z")
         self.assertEqual({c["recording_device_id"] for c in body["columns"]}, {41})
@@ -172,7 +176,7 @@ class RawTest(StubTestCase):
 
     def test_campbell_columns(self):
         """v2 raw: Campbell inclinometer X/YAngle every 6 h, null at the 3-hourly times of the other series"""
-        body = self.raw(serial="12096", station="SIS2024-01", start="2026-10-01T00:00:00Z", end="2026-10-01T06:00:00Z")
+        body = self.raw(serial="12096", station="NUKI-SIS-M6", start="2026-10-01T00:00:00Z", end="2026-10-01T06:00:00Z")
         self.assertEqual(len(body["time"]), 3)
         self.assertEqual(self.column(body, "12096__Dual Axis Inclinometer__XAngle"), [0.45, None, 0.452])
         self.assertEqual(self.column(body, "12096__Dual Axis Inclinometer__YAngle"), [-0.3, None, -0.302])
@@ -183,7 +187,7 @@ class RawTest(StubTestCase):
 
     def test_no_data_columns(self):
         """v2 raw: a sensor without data in the range has no column; a device without data gives empty lists"""
-        body = self.raw(serial="12096", station="SIS2024-01", start="2026-10-01T03:00:00Z", end="2026-10-01T03:00:00Z")
+        body = self.raw(serial="12096", station="NUKI-SIS-M6", start="2026-10-01T03:00:00Z", end="2026-10-01T03:00:00Z")
         self.assertEqual(len(body["time"]), 1)
         self.assertNotIn("Dual Axis Inclinometer", {c["sensor_name"] for c in body["columns"]})
         self.assertEqual(len(body["columns"]), 7)
@@ -192,14 +196,14 @@ class RawTest(StubTestCase):
 
     def test_station_mode(self):
         """v2 raw: station alone gives every device, keys prefixed with the serial or device<id>"""
-        body = self.raw(station="SIS2024-01", start="2026-09-05T00:00:00Z", end="2026-10-01T00:00:00Z",
+        body = self.raw(station="NUKI-SIS-M6", start="2026-09-05T00:00:00Z", end="2026-10-01T00:00:00Z",
                         sensor_name="BatteryVoltage")
         self.assertEqual(body["time"], ["2026-09-05T00:00:00Z", "2026-10-01T00:00:00Z"])
         self.assertEqual([c["key"] for c in body["columns"]],
                          ["device10__BatteryVoltage__BatteryVoltage", "12096__BatteryVoltage__BatteryVoltage"])
         self.assertEqual(body["values"], [[3.668, None], [None, 13.0]])
         self.assertEqual(body["meta"]["column_key_pattern"], "<device>__<sensor.name>__<timeseries.name>")
-        self.assertEqual(body["request"]["station"], "SIS2024-01")
+        self.assertEqual(body["request"]["station"], "NUKI-SIS-M6")
 
     def test_filters(self):
         """v2 raw: sensor_name__in and timeseries_name filter the columns"""
@@ -214,7 +218,7 @@ class RawTest(StubTestCase):
 
     def test_calibrated_masked(self):
         """v2 raw: calibrated=false is echoed in meta; include_masked=true adds all-false masked arrays"""
-        body = self.raw(serial="12096", station="SIS2024-01", start="2026-10-01T00:00:00Z", end="2026-10-01T03:00:00Z",
+        body = self.raw(serial="12096", station="NUKI-SIS-M6", start="2026-10-01T00:00:00Z", end="2026-10-01T03:00:00Z",
                         calibrated="false", include_masked="true",
                         sensor_name__in="BatteryVoltage,Dual Axis Inclinometer")
         self.assertFalse(body["meta"]["calibrated"])
@@ -228,14 +232,14 @@ class RawTest(StubTestCase):
         self.error(RAW, 400, "INVALID_QUERY", deveui=TB6, start="2026-10-01", end="2026-10-01T00:00:00Z")
         self.error(RAW, 400, "INVALID_QUERY", deveui=TB6, start="2026-10-01T00:00:00Z")
         self.error(RAW, 400, "INVALID_QUERY", **day)
-        self.error(RAW, 400, "INVALID_QUERY", deveui=TB6, station="SIS2024-01", **day)
+        self.error(RAW, 400, "INVALID_QUERY", deveui=TB6, station="NUKI-SIS-M6", **day)
         self.error(RAW, 400, "INVALID_QUERY", deveui=TB6, calibrated="yes", **day)
         self.error(RAW, 400, "INVALID_QUERY", deveui=TB6, resolution="daily", **day)
         err = self.error(RAW, 400, "AMBIGUOUS_SELECTOR", serial="12096", **day)
-        self.assertEqual(err["details"], {"serial": "12096", "stations": ["SIS2024-01", "SIS2024-07"]})
+        self.assertEqual(err["details"], {"serial": "12096", "stations": ["GIOS-SIS", "NUKI-SIS-M6"]})
         self.error(RAW, 404, "DEVEUI_NOT_FOUND", deveui="0000000000000000", **day)
         self.error(RAW, 404, "SERIAL_NOT_FOUND", serial="99999", **day)
-        self.error(RAW, 404, "SERIAL_NOT_FOUND", serial="12216", station="SIS2024-01", **day)
+        self.error(RAW, 404, "SERIAL_NOT_FOUND", serial="12216", station="NUKI-SIS-M6", **day)
         self.error(RAW, 404, "STATION_NOT_FOUND", station="NOPE", **day)
 
 
@@ -273,7 +277,7 @@ class DailyTest(StubTestCase):
 
     def test_missing_days(self):
         """v2 daily: a column without measurements on a day has null mean/min/max and count 0"""
-        body = self.daily(station="SIS2024-01", start="2026-09-05T00:00:00Z", end="2026-10-01T00:00:00Z")
+        body = self.daily(station="NUKI-SIS-M6", start="2026-09-05T00:00:00Z", end="2026-10-01T00:00:00Z")
         self.assertEqual(body["time"], ["2026-09-05", "2026-10-01"])
         keys = [c["key"] for c in body["columns"]]
         tb = keys.index("device10__BatteryVoltage__BatteryVoltage")

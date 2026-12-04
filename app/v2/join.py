@@ -12,11 +12,11 @@ measurement); a series dict is the ``series`` of an api_client DailyResult or Ra
 (API column key -> DailySeries / RawSeries).
 
 Join rule: columns are joined only within one station (a mast's loggers on different
-stations, e.g. Mast 9's SIS2024-03 and NUKI2026-M9 before the merge, are different strings a few metres
-apart, so their series stay apart; after the database merge Mast 9 is one station, NUKI-SIS-M9,
-with the Tekbox and the CR350 as two loggers and two boreholes, SIS2024-03 then SIS2026-02,
-and the ground temperatures of both holes join into one line per depth, the borehole change
-being marked like a logger change, see "Logger changes"), and only with the same series name, datatype and unit (so a Pa
+stations, or of two stations with the same mast name, are different strings a few metres
+apart, so their series stay apart; Mast 9 is one station, NUKI-SIS-M9, with the Tekbox and
+the CR350 as two loggers and two boreholes, SIS2024-03 then SIS2026-02, and the ground
+temperatures of both holes join into one line per depth, the borehole change being marked
+like a logger change, see "Logger changes"), and only with the same series name, datatype and unit (so a Pa
 column is never joined with an hPa one); ground temperatures also need the same relative_z
 (one line per depth). So Tekbox and Campbell battery, weather, heading and sensor temperature
 series join by name; Tekbox Roll/Pitch and Campbell X/Y have different names and stay apart

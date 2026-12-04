@@ -22,8 +22,8 @@ import v2  # noqa: E402
 from v2 import api_client, callbacks, download, texts  # noqa: E402
 from v2.api_client import Client  # noqa: E402
 
-TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, SIS2024-03, 2024-10-14..18
-CAMPBELL_M9 = "serial:NUKI2026-M9:12215"       # device 30, NUKI2026-M9, 2026-10-01..05
+TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, NUKI-SIS-M9, 2024-10-14..18
+CAMPBELL_M9 = "serial:NUKI-SIS-M9:12215"       # device 30, NUKI-SIS-M9, 2026-09-19..23
 NOW = dt.datetime(2026, 11, 15, 12, 0, 0, tzinfo=dt.timezone.utc)
 M6_SHEETS = ["Info", "Tekbox_TBSL1_3 cafe0002 full", "Tekbox_TBSL1_3 cafe0002 daily",
              "CR300_M6 (12096) full", "CR300_M6 (12096) daily"]
@@ -86,14 +86,14 @@ class DownloadCase(ApiTestCase):
 class WorkbookTest(DownloadCase):
     def setUp(self):
         super().setUp()
-        mast = self.mast("Mast 6")
+        mast = self.mast("NUKI-SIS-M6")
         self.result = self.export(mast, [lg["value"] for lg in mast["loggers"]], 2026, 2026)
         self.wb = open_xlsx(self.result.content)
 
     def test_sheets(self):
-        """Mast 6, All, 2026: sheets Info, then "<logger> full" and "<logger> daily" per logger, in catalogue order"""
+        """NUKI-SIS-M6, All, 2026: sheets Info, then "<logger> full" and "<logger> daily" per logger, in catalogue order"""
         self.assertEqual(self.wb.sheetnames, M6_SHEETS)
-        self.assertEqual(self.result.filename, "nuki_Mast_6_2026-2026.xlsx")
+        self.assertEqual(self.result.filename, "nuki_NUKI-SIS-M6_2026-2026.xlsx")
         self.assertEqual([lg["value"] for lg in self.result.loggers], [TEKBOX_M6, CAMPBELL_M6])
 
     def test_full_sheets(self):
@@ -162,7 +162,7 @@ class WorkbookTest(DownloadCase):
         """Info: mast, years, download time (UTC), loggers with labels and periods, one detail row per data column"""
         info = rows(self.wb["Info"])
         by_key = {r[0]: r[1] for r in info if r and r[0]}
-        self.assertEqual(by_key[texts.XLSX_MAST], "Mast 6")
+        self.assertEqual(by_key[texts.XLSX_MAST], "NUKI-SIS-M6")
         self.assertEqual(by_key[texts.XLSX_YEARS], texts.XLSX_YEARS_VALUE.format(start=2026, end=2026))
         self.assertEqual(by_key[texts.XLSX_DOWNLOADED], dt.datetime(2026, 11, 15, 12, 0, 0))
         start = next(i for i, r in enumerate(info) if r[0] == texts.XLSX_LOGGER_HEADERS[0]) + 1
@@ -183,8 +183,8 @@ class WorkbookTest(DownloadCase):
         self.assertEqual({r[7] for r in ground}, {"Temperature"})
 
     def test_mast9_skips_logger_outside_years(self):
-        """Mast 9, All, 2026: only the Campbell (2026) is asked and exported; the Tekbox (2024) makes no request and is listed as not exported"""
-        mast = self.mast("Mast 9")
+        """NUKI-SIS-M9, All, 2026: only the Campbell (2026) is asked and exported; the Tekbox (2024) makes no request and is listed as not exported"""
+        mast = self.mast("NUKI-SIS-M9")
         self.server.requests.clear()
         result = self.export(mast, [TEKBOX_M9, CAMPBELL_M9], 2026, 2026)
         self.assertEqual({m[1] for m in self.measurements()}, {CAMPBELL_M9})
@@ -196,18 +196,18 @@ class WorkbookTest(DownloadCase):
         self.assertEqual(tekbox[6], texts.XLSX_NOT_EXPORTED)
 
     def test_size(self):
-        """Mast 6, All with the fixtures: the workbook is a valid zip of less than 100 KB"""
+        """NUKI-SIS-M6, All with the fixtures: the workbook is a valid zip of less than 100 KB"""
         self.assertEqual(self.result.content[:2], b"PK")
         self.assertLess(len(self.result.content), 100_000)
-        print(f"xlsx Mast 6 All: {len(self.result.content)} bytes")
+        print(f"xlsx NUKI-SIS-M6 All: {len(self.result.content)} bytes")
 
 
 # ---- requests ---------------------------------------------------------------------------------
 
 class RequestTest(DownloadCase):
     def test_logger_after_logger(self):
-        """Mast 6, All: /raw then /daily of the Tekbox, then of the Campbell, each for its days only; never two requests in flight"""
-        mast = self.mast("Mast 6")
+        """NUKI-SIS-M6, All: /raw then /daily of the Tekbox, then of the Campbell, each for its days only; never two requests in flight"""
+        mast = self.mast("NUKI-SIS-M6")
         self.export(mast, [TEKBOX_M6, CAMPBELL_M6], 2026, 2026, delay=0.05)
         self.assertEqual(self.measurements(), [
             ("raw", TEKBOX_M6, "2026-09-01T00:00:00Z", "2026-09-05T23:59:59Z"),
@@ -218,7 +218,7 @@ class RequestTest(DownloadCase):
 
     def test_chunks_max_parallel(self):
         """a logger over 3 calendar years: 3 /raw chunks, at most max_parallel (2) in flight, all before the next logger's requests"""
-        mast = dict(self.mast("Mast 6"))
+        mast = dict(self.mast("NUKI-SIS-M6"))
         mast["loggers"] = [dict(mast["loggers"][0], first="2024-01-01T00:00:00Z"), mast["loggers"][1]]
         self.export(mast, [TEKBOX_M6, CAMPBELL_M6], 2024, 2026, delay=0.15)
         got = self.measurements()
@@ -235,8 +235,8 @@ class RequestTest(DownloadCase):
         self.assertEqual(kinds, ["raw"] * 3 + ["daily"] * (len(kinds) - 3))
 
     def test_no_logger_in_years(self):
-        """Mast 9, 2025 only (no logger has data then): the "no data" text, no request"""
-        mast = self.mast("Mast 9")
+        """NUKI-SIS-M9, 2025 only (no logger has data then): the "no data" text, no request"""
+        mast = self.mast("NUKI-SIS-M9")
         with self.assertRaises(download.DownloadError) as cm:
             self.export(mast, [TEKBOX_M9, CAMPBELL_M9], 2025, 2025)
         self.assertEqual(str(cm.exception), texts.DOWNLOAD_NO_DATA.format(start=2025, end=2025))
@@ -244,7 +244,7 @@ class RequestTest(DownloadCase):
 
     def test_choices_checked(self):
         """no logger ticked, no year or reversed years: a message each, no request"""
-        mast = self.mast("Mast 6")
+        mast = self.mast("NUKI-SIS-M6")
         for values, start, end, text in (([], 2026, 2026, texts.DOWNLOAD_CHOOSE_LOGGERS),
                                          ([TEKBOX_M6], None, 2026, texts.DOWNLOAD_CHOOSE_YEARS),
                                          ([TEKBOX_M6], 2026, 2025, texts.DOWNLOAD_YEARS_REVERSED)):
@@ -255,7 +255,7 @@ class RequestTest(DownloadCase):
 
     def test_time_budget(self):
         """a slow stub (0.25 s per request) and a 0.4 s budget: the 2 Tekbox requests run, no Campbell request is started, the "too large" text"""
-        mast = self.mast("Mast 6")
+        mast = self.mast("NUKI-SIS-M6")
         with self.assertRaises(api_client.ApiError) as cm:
             self.export(mast, [TEKBOX_M6, CAMPBELL_M6], 2026, 2026, budget=0.4, delay=0.25)
         self.assertEqual(str(cm.exception), texts.DOWNLOAD_TOO_LARGE)
@@ -263,7 +263,7 @@ class RequestTest(DownloadCase):
 
     def test_time_budget_chunks(self):
         """with a used-up budget inside one logger's raw chunks, the queued chunks are not started"""
-        mast = dict(self.mast("Mast 6"))
+        mast = dict(self.mast("NUKI-SIS-M6"))
         mast["loggers"] = [dict(mast["loggers"][0], first="2022-01-01T00:00:00Z")]
         with self.assertRaises(api_client.ApiError) as cm:
             self.export(mast, [TEKBOX_M6], 2022, 2026, budget=0.2, delay=0.3)
@@ -272,7 +272,7 @@ class RequestTest(DownloadCase):
 
     def test_api_error(self):
         """an API error on the Campbell: ApiError with the API's text, no further request"""
-        mast = self.mast("Mast 6")
+        mast = self.mast("NUKI-SIS-M6")
         self.server.force_if = ({"serial": "12096", "path": "/raw"}, fake_api.QUERY_TIMEOUT)
         with self.assertRaises(api_client.ApiError) as cm:
             self.export(mast, [TEKBOX_M6, CAMPBELL_M6], 2026, 2026)
@@ -321,7 +321,7 @@ class NamesTest(unittest.TestCase):
 
     def test_filename(self):
         """filename nuki_<mast>_<from>-<to>.xlsx with safe characters only"""
-        self.assertEqual(download.filename("Mast 6", 2025, 2026), "nuki_Mast_6_2025-2026.xlsx")
+        self.assertEqual(download.filename("NUKI-SIS-M6", 2025, 2026), "nuki_NUKI-SIS-M6_2025-2026.xlsx")
         self.assertEqual(download.filename("Mast 9 / Ø ../x", 2024, 2024), "nuki_Mast_9_x_2024-2024.xlsx")
         self.assertEqual(download.filename("", 2024, 2025), "nuki_mast_2024-2025.xlsx")
 
@@ -348,7 +348,7 @@ class PageDownloadTest(PageTestCase):
 
     def ticks(self, inputs, changed):
         r = self.call([("download-loggers", "options"), ("download-loggers", "value"), ("download-all", "value")],
-                      inputs, state=[("mast", "value", "Mast 6")], changed=changed)
+                      inputs, state=[("mast", "value", "NUKI-SIS-M6")], changed=changed)
         return r["download-loggers"]["options"], r["download-loggers"]["value"], r["download-all"]["value"]
 
     def test_layout(self):
@@ -379,18 +379,18 @@ class PageDownloadTest(PageTestCase):
         self.assertEqual(self.server.requests, [])
 
     def test_years(self):
-        """the year dropdowns: first..last year with data of the ticked loggers (Mast 9: 2024-2026; the Campbell only: 2026)"""
+        """the year dropdowns: first..last year with data of the ticked loggers (NUKI-SIS-M9: 2024-2026; the Campbell only: 2026)"""
         def years(values):
             r = self.call([("download-from", "options"), ("download-from", "value"), ("download-to", "options"),
                            ("download-to", "value")], [("download-loggers", "value", values)],
-                          state=[("mast", "value", "Mast 9"), ("masts", "data", self.catalogue)])
+                          state=[("mast", "value", "NUKI-SIS-M9"), ("masts", "data", self.catalogue)])
             return ([o["value"] for o in r["download-from"]["options"]], r["download-from"]["value"],
                     r["download-to"]["value"])
         self.assertEqual(years([TEKBOX_M9, CAMPBELL_M9]), ([2024, 2025, 2026], 2024, 2026))
         self.assertEqual(years([CAMPBELL_M9]), ([2026], 2026, 2026))
         self.assertEqual(years([]), ([], None, None))
 
-    def download(self, values, start, end, mast="Mast 6"):
+    def download(self, values, start, end, mast="NUKI-SIS-M6"):
         return self.call([("download-file", "data"), ("download-message", "children")],
                          [("download-button", "n_clicks", 1)],
                          state=[("mast", "value", mast), ("download-loggers", "value", values),
@@ -398,15 +398,15 @@ class PageDownloadTest(PageTestCase):
                                 ("masts", "data", self.catalogue)])
 
     def test_callback_send_bytes(self):
-        """the button returns dcc.send_bytes data: base64 xlsx named nuki_Mast_6_2026-2026.xlsx, and a message with its size"""
+        """the button returns dcc.send_bytes data: base64 xlsx named nuki_NUKI-SIS-M6_2026-2026.xlsx, and a message with its size"""
         r = self.download([TEKBOX_M6, CAMPBELL_M6], 2026, 2026)
         data = r["download-file"]["data"]
-        self.assertEqual(data["filename"], "nuki_Mast_6_2026-2026.xlsx")
+        self.assertEqual(data["filename"], "nuki_NUKI-SIS-M6_2026-2026.xlsx")
         self.assertTrue(data["base64"])
         self.assertEqual(data["type"], callbacks.XLSX_TYPE)
         wb = open_xlsx(base64.b64decode(data["content"]))
         self.assertEqual(wb.sheetnames, M6_SHEETS)
-        self.assertIn("nuki_Mast_6_2026-2026.xlsx", text_of(r["download-message"]["children"]))
+        self.assertIn("nuki_NUKI-SIS-M6_2026-2026.xlsx", text_of(r["download-message"]["children"]))
 
     def test_callback_running(self):
         """the download callback disables the button while it runs (running=)"""

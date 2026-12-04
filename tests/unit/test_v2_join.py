@@ -1,6 +1,7 @@
 """Unit tests of the join of several loggers' series ("All loggers", app/v2/join.py and its
 use in figures.py and profile.py; docs/plan/PLAN_api-v2.md, T11): join by depth and series
-name within one station (Tekbox -> Campbell on Mast 6), stations kept apart (Mast 9), the
+name within one station (Tekbox -> Campbell on NUKI-SIS-M6 and 9), stations kept apart (a synthetic
+two-station NUKI-SIS-M9: the grouping by name is dormant but kept), the
 line breaks at a logger change, the change markers, and the profile's station per day. The
 series come from the stub monitoring_db API (fixtures: tests/fixtures/make_fixtures.py) or
 are built here. Each test's docstring is its name in the test output ("unit: v2_join:
@@ -15,10 +16,10 @@ from test_v2_profile import assert_envelope_as_trumpet  # noqa: E402
 from v2 import api_client, figures, join, profile, texts  # noqa: E402
 from v2.api_client import Client, DailySeries, RawSeries  # noqa: E402
 
-TEKBOX_M6 = "deveui:feedbeefcafe0002"          # device 10, SIS2024-01, 2026-09-01..05
-CAMPBELL_M6 = "serial:SIS2024-01:12096"        # device 11, SIS2024-01, 2026-10-01..05
-TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, SIS2024-03, 2024-10-14..18
-CAMPBELL_M9 = "serial:NUKI2026-M9:12215"       # device 30, NUKI2026-M9, 2026-10-01..05
+TEKBOX_M6 = "deveui:feedbeefcafe0002"          # device 10, NUKI-SIS-M6, 2026-09-01..05
+CAMPBELL_M6 = "serial:NUKI-SIS-M6:12096"        # device 11, NUKI-SIS-M6, 2026-10-01..05
+TEKBOX_M9 = "deveui:feedbeefcafe0001"          # device 20, NUKI-SIS-M9, 2024-10-14..18
+CAMPBELL_M9 = "serial:NUKI-SIS-M9:12215"       # device 30, NUKI-SIS-M9, 2026-09-19..23
 
 
 def logger(value, station, label=None):
@@ -71,7 +72,7 @@ class BoreholeChangeTest(unittest.TestCase):
         self.assertEqual(len([s for s in fig.layout.shapes if s.name == "logger-change"]), 1)
 
     def test_same_installation_not_named(self):
-        """new logger in the same borehole (Mast 7/13 style): label as without installations"""
+        """new logger in the same borehole (NUKI-SIS-M7/13 style): label as without installations"""
         joined = join.join(self.two("SIS2024-03", "SIS2024-03"))
         self.assertEqual([c["label"] for c in joined.changes], ["B (1)"])
         self.assertNotIn("installation", joined.changes[0])
@@ -141,16 +142,33 @@ class StubJoinCase(ApiTestCase):
         fetch = getattr(self.client, kind)
         return [(lg, fetch(lg["value"], start, end).series) for lg in self.masts[mast]["loggers"]]
 
+    def split_parts(self):
+        """The parts of NUKI-SIS-M9 with the Campbell (device 30) moved to a second station of the same
+        name, NUKI-SIS-M90: the old two-station layout, synthetic (the grouping by name is dormant)."""
+        meta = self.server.fixtures["metadata"]
+        station = next(s for s in meta["stations"] if s["identifier"] == "NUKI-SIS-M9")
+        meta["stations"].append({**station, "id": 98, "identifier": "NUKI-SIS-M90"})
+        for device in meta["recording_devices"]:
+            if device["id"] == 30:
+                device.update(station_id=98, station_identifier="NUKI-SIS-M90")
+        for sensor in meta["sensors"]:
+            if sensor["recording_device_id"] == 30:
+                sensor["station_identifier"] = "NUKI-SIS-M90"
+        self.client = Client.from_settings(config.settings, start_thread=ManualThreads())
+        self.masts = {m["name"]: self.client.mast(m["name"]) for m in self.client.masts()}
+        self.assertEqual(self.masts["NUKI-SIS-M9"]["station_identifiers"], ["NUKI-SIS-M9", "NUKI-SIS-M90"])
+        return self.parts("NUKI-SIS-M9")
+
 
 class JoinStubTest(StubJoinCase):
     def test_join_by_depth_one_station(self):
-        """Mast 6 daily: Tekbox and Campbell ground temperatures join by depth into 3 series of 10 days each, broken at the change"""
-        joined = join.join(self.parts("Mast 6"))
+        """NUKI-SIS-M6 daily: Tekbox and Campbell ground temperatures join by depth into 3 series of 10 days each, broken at the change"""
+        joined = join.join(self.parts("NUKI-SIS-M6"))
         ground = api_client.ground_temperature(joined.series)
         self.assertEqual([s.label for s in ground], ["-0.10 m", "-0.25 m", "-0.50 m"])
         for sel in ground:
             d = sel.series.details
-            self.assertEqual(d["station"], "SIS2024-01")
+            self.assertEqual(d["station"], "NUKI-SIS-M6")
             self.assertEqual(d["loggers"], [TEKBOX_M6, CAMPBELL_M6])
             self.assertEqual(d["breaks"], [5])
             self.assertEqual(len(sel.series.time), 10)
@@ -161,8 +179,8 @@ class JoinStubTest(StubJoinCase):
         self.assertAlmostEqual(top.max[5], -1.1, places=4)
 
     def test_join_by_series_name(self):
-        """Mast 6: battery, weather, sensor temperature join by name; Roll/Pitch and X/Y stay separate (4 angle series); heading is the Tekbox's only"""
-        joined = join.join(self.parts("Mast 6"))
+        """NUKI-SIS-M6: battery, weather, sensor temperature join by name; Roll/Pitch and X/Y stay separate (4 angle series); heading is the Tekbox's only"""
+        joined = join.join(self.parts("NUKI-SIS-M6"))
         s = joined.series
 
         def loggers_of(items):
@@ -181,34 +199,57 @@ class JoinStubTest(StubJoinCase):
         self.assertAlmostEqual(float(pressure.series.mean[0]), 101.3, delta=0.1)
 
     def test_station_separation(self):
-        """Mast 9: the Tekbox (SIS2024-03) and Campbell (NUKI2026-M9) series stay apart: 6 ground temperature series, 3 per station, no breaks"""
-        joined = join.join(self.parts("Mast 9"))
+        """two stations of one mast (synthetic): the series stay apart: 6 ground temperature series, 3 per station, no breaks"""
+        joined = join.join(self.split_parts())
         ground = api_client.ground_temperature(joined.series)
         self.assertEqual(len(ground), 6)
         by_station = {}
         for sel in ground:
             self.assertEqual(sel.series.details["breaks"], [])
             by_station.setdefault(join.station(sel), []).append(sel.label)
-        self.assertEqual(by_station, {"SIS2024-03": ["-0.10 m", "-0.25 m", "-0.50 m"],
-                                      "NUKI2026-M9": ["-0.10 m", "-0.25 m", "-0.50 m"]})
+        self.assertEqual(by_station, {"NUKI-SIS-M9": ["-0.10 m", "-0.25 m", "-0.50 m"],
+                                      "NUKI-SIS-M90": ["-0.10 m", "-0.25 m", "-0.50 m"]})
         self.assertEqual(len(api_client.battery(joined.series)), 2)
-        self.assertEqual([c["station"] for c in joined.changes], ["NUKI2026-M9"])
+        self.assertEqual([c["station"] for c in joined.changes], ["NUKI-SIS-M90"])
+
+    def test_mast9_one_station(self):
+        """NUKI-SIS-M9 (one station, two loggers): the ground temperatures of both boreholes join into 3 lines broken at the logger change 2026-09-19, which names the new borehole"""
+        joined = join.join(self.parts("NUKI-SIS-M9"))
+        ground = api_client.ground_temperature(joined.series)
+        self.assertEqual([s.label for s in ground], ["-0.10 m", "-0.25 m", "-0.50 m"])
+        for sel in ground:
+            d = sel.series.details
+            self.assertEqual((d["station"], d["loggers"], d["breaks"]), ("NUKI-SIS-M9", [TEKBOX_M9, CAMPBELL_M9], [5]))
+            self.assertEqual((str(sel.series.time[0]), str(sel.series.time[4]), str(sel.series.time[5]),
+                              str(sel.series.time[-1])), ("2024-10-14", "2024-10-18", "2026-09-19", "2026-09-23"))
+        self.assertEqual(len(api_client.battery(joined.series)), 1)
+        self.assertEqual(joined.changes, [{
+            "time": "2026-09-19T00:00:00", "logger": CAMPBELL_M9, "label": "CR300_M9 (12215)",
+            "station": "NUKI-SIS-M9", "previous_label": "Tekbox_TBSL1_2 (feedbeefcafe0001)",
+            "installation": "SIS2026-02", "previous_installation": "SIS2024-03"}])
+        fig, _k, _ = figures.data_figure(figures.rows(joined.series), "daily", "r", changes=joined.changes)
+        marks = [(a.text, a.xanchor) for a in fig.layout.annotations if a.name == "logger-change"]
+        self.assertEqual(marks, [("Tekbox_TBSL1_2 (feedbeefcafe0001), borehole SIS2024-03 ◂", "right"),
+                                 ("▸ CR300_M9 (12215), borehole SIS2026-02", "left")])
+        self.assertEqual([s.x0 for s in fig.layout.shapes if s.name == "logger-change"], ["2026-09-19 00:00:00"])
+        store = profile.store_data(ground, "all:NUKI-SIS-M9")
+        self.assertNotIn("day_station", store)          # one station: no per-day station
 
     def test_changes(self):
         """the logger change is at the later logger's first measurement (daily: its first day; raw: its first time), labelled with its name"""
         for kind in ("daily", "raw"):
-            joined = join.join(self.parts("Mast 6", kind, "2026-09-01", "2026-10-05"))
+            joined = join.join(self.parts("NUKI-SIS-M6", kind, "2026-09-01", "2026-10-05"))
             self.assertEqual(joined.changes, [{"time": "2026-10-01T00:00:00", "logger": CAMPBELL_M6,
-                                               "label": "CR300_M6 (12096)", "station": "SIS2024-01",
+                                               "label": "CR300_M6 (12096)", "station": "NUKI-SIS-M6",
                                                "previous_label": "Tekbox_TBSL1_3 (feedbeefcafe0002)"}], kind)
         # only the Campbell has data in the range: no change
-        joined = join.join(self.parts("Mast 6", "daily", "2026-10-01", "2026-10-05"))
+        joined = join.join(self.parts("NUKI-SIS-M6", "daily", "2026-10-01", "2026-10-05"))
         self.assertEqual(joined.changes, [])
         self.assertEqual([lg["value"] for lg in joined.loggers], [CAMPBELL_M6])
 
     def test_figure_markers(self):
         """data_figure of joined series: a dashed line over all rows and the logger name at each change"""
-        joined = join.join(self.parts("Mast 6"))
+        joined = join.join(self.parts("NUKI-SIS-M6"))
         fig, keys, _ = figures.data_figure(figures.rows(joined.series), "daily", "r", changes=joined.changes)
         shapes = [s for s in fig.layout.shapes if s.name == "logger-change"]
         self.assertEqual(len(shapes), 1)
@@ -226,15 +267,15 @@ class JoinStubTest(StubJoinCase):
                                   texts.ROW_BATTERY])
 
     def test_figure_station_groups(self):
-        """Mast 9 figure: in each row the traces are grouped by station (legend group titled with it), the ground colours per depth repeat per station"""
-        joined = join.join(self.parts("Mast 9"))
+        """two stations of one mast (synthetic), figure: in each row the traces are grouped by station (legend group titled with it), the ground colours per depth repeat per station"""
+        joined = join.join(self.split_parts())
         fig, keys, _ = figures.data_figure(figures.rows(joined.series), "daily", "r")
         means = [t for t in fig.data if t.customdata is not None]
         ground = [t for t in means if t.yaxis in (None, "y")]
-        self.assertEqual([t.legendgroup for t in ground], ["ground|SIS2024-03"] * 3 + ["ground|NUKI2026-M9"] * 3)
+        self.assertEqual([t.legendgroup for t in ground], ["ground|NUKI-SIS-M9"] * 3 + ["ground|NUKI-SIS-M90"] * 3)
         titles = [t.legendgrouptitle.text for t in fig.data if t.legendgrouptitle.text]
-        self.assertIn("SIS2024-03", titles)
-        self.assertIn("NUKI2026-M9", titles)
+        self.assertIn("NUKI-SIS-M9", titles)
+        self.assertIn("NUKI-SIS-M90", titles)
         self.assertEqual([t.line.color for t in ground[:3]], [t.line.color for t in ground[3:]])
         self.assertEqual({t.line.dash for t in ground[3:]}, {"dot"})
         battery = [t for t in means if "Battery" in (t.hovertemplate or "")]
@@ -242,11 +283,11 @@ class JoinStubTest(StubJoinCase):
         self.assertTrue(all(t.showlegend for t in means))
 
     def test_profile_station_per_day(self):
-        """Mast 9 profile store: a day of the Tekbox uses SIS2024-03, a day of the Campbell NUKI2026-M9, a day between them the latest station before it"""
-        joined = join.join(self.parts("Mast 9"))
-        store = profile.store_data(api_client.ground_temperature(joined.series), "all:Mast 9")
+        """two stations of one mast (synthetic), profile store: a day of the Tekbox uses its station, a day of the Campbell the other, a day between them the latest station before it"""
+        joined = join.join(self.split_parts())
+        store = profile.store_data(api_client.ground_temperature(joined.series), "all:NUKI-SIS-M9")
         self.assertEqual(len(store["keys"]), 6)
-        self.assertEqual(sorted(store["stations"]), ["NUKI2026-M9"] * 3 + ["SIS2024-03"] * 3)
+        self.assertEqual(sorted(store["stations"]), ["NUKI-SIS-M9"] * 3 + ["NUKI-SIS-M90"] * 3)
         day = profile.day_number
 
         def drawn(d):
@@ -256,27 +297,27 @@ class JoinStubTest(StubJoinCase):
             return station, [store["depths"][r] for r in rows if store["mean"][r][i] is not None], \
                 [store["mean"][r][i] for r in rows if store["mean"][r][i] is not None]
         station, depths, mean = drawn("2024-10-16")
-        self.assertEqual((station, depths), ("SIS2024-03", [0.1, 0.25, 0.5]))
+        self.assertEqual((station, depths), ("NUKI-SIS-M9", [0.1, 0.25, 0.5]))
         self.assertLess(mean[0], -2.0)             # Tekbox node 1: -0.1 - 2 (offset)
         self.assertGreater(mean[0], -2.5)
-        station, depths, mean = drawn("2026-10-03")
-        self.assertEqual((station, depths), ("NUKI2026-M9", [0.1, 0.25, 0.5]))
+        station, depths, mean = drawn("2026-09-21")
+        self.assertEqual((station, depths), ("NUKI-SIS-M90", [0.1, 0.25, 0.5]))
         self.assertLess(mean[0], -3.0)             # Campbell node 1: -0.1 - 3
-        self.assertEqual(drawn("2025-06-01")[0], "SIS2024-03")
-        self.assertEqual(drawn("2026-09-30")[0], "SIS2024-03")     # the day before the switch
+        self.assertEqual(drawn("2025-06-01")[0], "NUKI-SIS-M9")
+        self.assertEqual(drawn("2026-09-18")[0], "NUKI-SIS-M9")     # the day before the switch
         # one station: no per-day station
-        single = profile.store_data(api_client.ground_temperature(join.join(self.parts("Mast 6")).series), "x")
+        single = profile.store_data(api_client.ground_temperature(join.join(self.parts("NUKI-SIS-M6")).series), "x")
         self.assertNotIn("day_station", single)
 
     def test_profile_envelope_as_trumpet(self):
-        """Mast 9 profile store: the annual envelope of the day's station equals trumpet.trumpet's, at the record start, between the loggers and around the station switch"""
-        joined = join.join(self.parts("Mast 9"))
+        """two stations of one mast (synthetic), profile store: the annual envelope of the day's station equals trumpet.trumpet's, at the record start, between the loggers and around the station switch"""
+        joined = join.join(self.split_parts())
         selected = api_client.ground_temperature(joined.series)
-        store = profile.store_data(selected, "all:Mast 9")
+        store = profile.store_data(selected, "all:NUKI-SIS-M9")
         m = profile.matrices(selected)
         day = profile.day_number
         for d in ("2024-10-14", "2024-10-15", "2024-10-18", "2024-12-01", "2025-10-15", "2025-10-19",
-                  "2026-09-30", "2026-10-01", "2026-10-03", "2026-10-05"):
+                  "2026-09-18", "2026-09-19", "2026-09-21", "2026-09-23"):
             i = day(d) - store["first"]
             station = store["station_list"][store["day_station"][i]]
             rows = [r for r, s in enumerate(store["stations"]) if s == station]

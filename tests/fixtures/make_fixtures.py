@@ -11,18 +11,27 @@
 
 The committed files must equal this script's output (a unit test checks it). The data is
 modelled on the dev station definitions of monitoring_db (00_assets/mdb_dev_ingestion_data/
-dev-definitions/station_defs, SIS2024-01, -03, -05, NUKI2026-M9), shortened to a few days:
+dev-definitions/station_defs, NUKI-SIS-M6 ... -M13), shortened to a few days. Each mast is one
+station; the station name is the identifier, as in the definitions (the mast label of the
+page comes from the name):
 
-  station (id)        name                     device id: display name, deveui / serial, data
-  SIS2024-01 (1)      Nukissiorfiit Mast 6     10: Tekbox feedbeefcafe0002 / "", 2026-09-01..05
-                                               11: Campbell null / 12096, 2026-10-01..05
-  SIS2024-03 (2)      Nukissiorfiit Mast 9     20: Tekbox feedbeefcafe0001 / null, 2024-10-14..18
-  NUKI2026-M9 (3)     Nukissiorfiit Mast 9     30: Campbell "" / 12215, 2026-10-01..05
-  SIS2024-05 (4)      Nukissiorfiit Mast 13    40: Tekbox feedbeefcafe0008 / "", no measurements
-                                               41: Campbell null / 12216, 2026-10-01..05
-  QAA2017-01 (5)      Qaanaaq borehole 1       50: Geoprecision null / A522C6, 2026-10-01..05
-  SIS2024-07 (6)      Sisimiut test borehole   60: Campbell null / 12096 (same serial as 11),
-                                                   2026-10-01..02
+  station (id)        device id: display name, deveui / serial, data
+  NUKI-SIS-M6 (1)     10: Tekbox feedbeefcafe0002 / "", 2026-09-01..05
+                      11: Campbell null / 12096, 2026-10-01..05
+  NUKI-SIS-M7 (2)     70: Tekbox feedbeefcafe0003 / "", no measurements
+                      71: Campbell null / 12217, 2026-10-01..02
+  NUKI-SIS-M9 (3)     20: Tekbox feedbeefcafe0001 / null, 2024-10-14..18
+                          (ground temperature in borehole SIS2024-03)
+                      30: Campbell "" / 12215, 2026-09-19..23
+                          (borehole SIS2026-02: the logger changes 2026-09-19)
+  NUKI-SIS-M12 (4)    80: Tekbox feedbeefcafe0004 / "", no measurements
+                      81: Campbell null / 12094, 2026-10-01..02
+  NUKI-SIS-M13 (5)    40: Tekbox feedbeefcafe0008 / "", no measurements
+                      41: Campbell null / 12216, 2026-10-01..05
+  QAA2017-01 (6)      50: Geoprecision null / A522C6, 2026-10-01..05
+  GIOS-SIS (7)        60: Campbell null / 12096 (same serial as 11), 2026-10-01..02
+
+The stations 6 and 7 are not Nukissiorfiit masts: the station pattern filters them out.
 
 Every value is at a 3-hourly time (00:00, 03:00, ...), both ends of the period included, except
 the Campbell inclinometer of device 11 ("Dual Axis Inclinometer"), which is 6-hourly: in a
@@ -33,8 +42,7 @@ timeseries 10031 is device 10, sensor 3 (Inclination Sensor), series 1 (CompassH
 
 Values: base + slope * k, rounded to 4 decimals, with k the number of 3-hour steps since the
 start of the device's period (see the sensor groups). Ground temperature node i: -0.1 * i -
-offset - 0.002 * k; AirTemp 2.0 + offset - 0.05 * k (offset per device: 0 for device 10,
-1 for 11, 2 for 20, ..., 7 for 60). Battery: Tekbox 3.7 - 0.001 * k V, Campbell 13.0 -
+offset - 0.002 * k; AirTemp 2.0 + offset - 0.05 * k (offset per device: see DEVICES). Battery: Tekbox 3.7 - 0.001 * k V, Campbell 13.0 -
 0.002 * k V. Pressure in Pa: 101300 + 10 * k.
 """
 import json
@@ -45,13 +53,16 @@ OUT = Path(__file__).resolve().parent
 STEP = timedelta(hours=3)
 
 STATIONS = [
-    (1, "SIS2024-01", "Nukissiorfiit Mast 6"),
-    (2, "SIS2024-03", "Nukissiorfiit Mast 9"),
-    (3, "NUKI2026-M9", "Nukissiorfiit Mast 9"),
-    (4, "SIS2024-05", "Nukissiorfiit Mast 13"),
-    (5, "QAA2017-01", "Qaanaaq borehole 1"),
-    (6, "SIS2024-07", "Sisimiut test borehole"),
+    (1, "NUKI-SIS-M6", "NUKI-SIS-M6"),
+    (2, "NUKI-SIS-M7", "NUKI-SIS-M7"),
+    (3, "NUKI-SIS-M9", "NUKI-SIS-M9"),
+    (4, "NUKI-SIS-M12", "NUKI-SIS-M12"),
+    (5, "NUKI-SIS-M13", "NUKI-SIS-M13"),
+    (6, "QAA2017-01", "QAA2017-01"),
+    (7, "GIOS-SIS", "GIOS-SIS"),
 ]
+# Mast 9's ground temperatures: the borehole of each logger (the API's "installation" of the column)
+BOREHOLES = {20: "SIS2024-03", 30: "SIS2026-02"}
 
 # Sensor groups: (sensor name, type, relative_z, [(timeseries, datatype, unit, base, slope)])
 BATTERY_TB = ("BatteryVoltage", "Internal", 4.0, [("BatteryVoltage", "Voltage", "V", 3.7, -0.001)])
@@ -93,17 +104,25 @@ DEVICES = [
     (11, 1, "CR300_M6", None, "12096",
      [BATTERY_CS, WEATHER, INCLINATION_CS] + ground(3, offset=1.0), ("2026-10-01T00:00:00Z", "2026-10-05T00:00:00Z"), 1.0,
      {"Dual Axis Inclinometer": 2}),
-    (20, 2, "Tekbox_TBSL1_2", "feedbeefcafe0001", None,
+    (70, 2, "Tekbox_TBSL1_4", "feedbeefcafe0003", "",
+     [BATTERY_TB] + ground(2, offset=8.0), None, 8.0, {}),
+    (71, 2, "CR300_M7", None, "12217",
+     [BATTERY_CS] + ground(2, offset=9.0), ("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"), 9.0, {}),
+    (20, 3, "Tekbox_TBSL1_2", "feedbeefcafe0001", None,
      [BATTERY_TB, WEATHER, INCLINATION_TB] + ground(3, offset=2.0), ("2024-10-14T00:00:00Z", "2024-10-18T00:00:00Z"), 2.0, {}),
     (30, 3, "CR300_M9", "", "12215",
-     [BATTERY_CS, WEATHER, INCLINATION_CS] + ground(3, offset=3.0), ("2026-10-01T00:00:00Z", "2026-10-05T00:00:00Z"), 3.0, {}),
-    (40, 4, "TekBox_Mast13", "feedbeefcafe0008", "",
+     [BATTERY_CS, WEATHER, INCLINATION_CS] + ground(3, offset=3.0), ("2026-09-19T00:00:00Z", "2026-09-23T00:00:00Z"), 3.0, {}),
+    (80, 4, "Tekbox_TBSL1_5", "feedbeefcafe0004", "",
+     [BATTERY_TB] + ground(2, offset=10.0), None, 10.0, {}),
+    (81, 4, "CR300_M12", None, "12094",
+     [BATTERY_CS] + ground(2, offset=11.0), ("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"), 11.0, {}),
+    (40, 5, "TekBox_Mast13", "feedbeefcafe0008", "",
      [BATTERY_TB, WEATHER, INCLINATION_TB] + ground(3, offset=4.0), None, 4.0, {}),
-    (41, 4, "CR300_M13", None, "12216",
+    (41, 5, "CR300_M13", None, "12216",
      [BATTERY_CS, WEATHER, INCLINATION_CS] + ground(4, offset=5.0), ("2026-10-01T00:00:00Z", "2026-10-05T00:00:00Z"), 5.0, {}),
-    (50, 5, "QAA2017-01_A522C6", None, "A522C6",
+    (50, 6, "QAA2017-01_A522C6", None, "A522C6",
      ground(3, z=[-1.0, -2.0, -3.0], offset=6.0), ("2026-10-01T00:00:00Z", "2026-10-05T00:00:00Z"), 6.0, {}),
-    (60, 6, "CR300_SIS2024-07", None, "12096",
+    (60, 7, "CR300_GIOS-SIS", None, "12096",
      [BATTERY_CS] + ground(3, offset=7.0), ("2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"), 7.0, {}),
 ]
 
@@ -119,6 +138,8 @@ def build():
             sensors.append({"id": sensor_id, "recording_device_deveui": deveui, "name": sname, "type": stype,
                             "relative_z": z, "recording_device_id": dev_id, "recording_device_serial": serial,
                             "station_identifier": station_ident[sid]})
+            if dev_id in BOREHOLES and sname.startswith("GroundTemp"):
+                sensors[-1].update(installation=BOREHOLES[dev_id], role="ground_temperature")
             for m, (tsname, dtype, unit, base, slope) in enumerate(series, start=1):
                 ts_id = sensor_id * 10 + m
                 if tsname == "AirTemp":   # tells the loggers apart in the weather data too

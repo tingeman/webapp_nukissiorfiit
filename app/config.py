@@ -33,7 +33,7 @@ class ConfigSettings(BaseSettings):
     # below nginx's proxy_read_timeout minus BACKEND_API_TIMEOUT_SECONDS and the build time)
     download_time_budget_s: float = Field(75.0, gt=0, env="DOWNLOAD_TIME_BUDGET_S")
     # Stations whose identifier fully matches this regular expression are shown
-    nuki_station_pattern: str = Field(r"^(SIS2024-0[1-5]|NUKI202[0-9]-.+|NUKI-SIS-M[0-9]+)$", env="NUKI_STATION_PATTERN")
+    nuki_station_pattern: str = Field(r"^NUKI-SIS-M[0-9]+$", env="NUKI_STATION_PATTERN")
 
     @field_validator("nuki_station_pattern")
     @classmethod
