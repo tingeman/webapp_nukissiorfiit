@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-layout.md](PLAN_v3-layout.md). Branch: `agent-v3-layout`.
 
 ## Now
-T8 (implementer): comparison axis ("Compare with…" dropdown).
+T10 (main session): review of the branch, browser check against the stub API, docs, full suite.
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
@@ -13,9 +13,9 @@ T8 (implementer): comparison axis ("Compare with…" dropdown).
 - T5 2026-12-05: borehole cards (time series, profile, trumpet) and shared tab-data loading `app/v3/cards/data.py` (`afa0d8c`)
 - T9 2026-12-05: station download card, v2 download reused; ran in parallel with T5 (`ec667b4`)
 - T6, T7 2026-12-05: mast/generic tab (`generic_lines`) and Recording devices tab (picker, one filtered request per chunk); one commit since they ran in parallel on shared files (`633aac1`)
+- T8 2026-12-05: comparison picker; the overlay row is built on the server from the picks only and composed with the stored figure in the browser (upload ~8 kB, answer ~42 kB per pick) (`2f33955`)
 
 ## Open questions
-- T8: a pick change re-runs the tab loader, including the installation fetch, because the series are not kept on the server. Plan: avoid the base refetch without a server-side cache (decide in T8; a shared cache would be a deployment change).
 
 ## Notes for the next session
 - The API lists installations by identifier (mast first): v3 orders tabs itself.
@@ -32,3 +32,4 @@ T8 (implementer): comparison axis ("Compare with…" dropdown).
 - T5 not checked in a browser: clientside drawing order (profile day marker after the time series copy), the double spinner. The trumpet in Full mode almost always shows the "needs a whole year" note (Full range ≤ 1 year). Control changes rebuild the tab content (slider and envelope reset; zoom is kept across Daily/Full).
 - T7 follow-up (T10 or later): let `show_tab` pass the station's devices and the last picked device into the request and the card layout; the picker is then filled at render time, the pick survives a logger change, and the loader skip goes away. Today: picking A, B, A refetches A; the picker lists all devices even with a single logger.
 - Mast heading/picker prefix is just "Mast" (fine with one mast per station; ambiguous with two).
+- T8 open: a recomposition after a pick drops the profile day marker until the slider moves; a pick made during a load is overwritten by the load; the picker is empty while loading; one extra server round trip (no API request) per store change; the comparison legend is now inside the row (1.09 offset cut labels off).
