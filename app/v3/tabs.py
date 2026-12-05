@@ -26,7 +26,7 @@ v3/cards/data.py.
 from __future__ import annotations
 
 from . import texts
-from .cards import TabContext, data, gt_profile, gt_timeseries, placeholder, trumpet
+from .cards import TabContext, data, download, gt_profile, gt_timeseries, placeholder, trumpet
 
 DEVICES = "_devices"        # scope (and tab value) of the Recording devices tab
 STATION = "_station"        # scope of the station-level cards below the tabs
@@ -40,6 +40,7 @@ MODULES: dict = {          # card name -> card module; names missing here are pl
     gt_timeseries.NAME: gt_timeseries,
     gt_profile.NAME: gt_profile,
     trumpet.NAME: trumpet,
+    download.NAME: download,
 }
 
 # installation kind (or DEVICES) -> the fetcher of its tab's data (v3.cards.data.FETCHERS);
