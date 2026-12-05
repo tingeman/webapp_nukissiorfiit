@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-layout.md](PLAN_v3-layout.md). Branch: `agent-v3-layout`.
 
 ## Now
-T11 (you): trial against a real backend (dev compose), then decide on a release. All agent tasks are done.
+T11 (you): trial against a real backend (dev compose), then decide on a release. All agent tasks are done. Full mode confirmed fast on the dev backend (2026-12-05).
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
@@ -38,3 +38,4 @@ T11 (you): trial against a real backend (dev compose), then decide on a release.
 - A pick made in the instant before a controls change is replaced by the load's picks (consistent, documented in compare.py).
 - 2026-12-05 after T10: Full mode was ~10x slower than v2 on the dev backend: `/raw?installation=` takes ~9 s against 0.3 s per device (API side, roadmap R14). v3 now requests `/raw` per device and keeps the installation's columns (user decision); measured Daily→Full 0.95 s (v2 0.75 s). Revert to one `installation=` request once R14 is fixed in monitoring_db.
 - Real-data check without secrets: run the image with an env file holding only `BACKEND_API_BASE_URL=http://host.docker.internal:8099` (the local dev monitoring_db), then time with the headless Edge CDP script.
+- 2026-12-05: R14 fixed in monitoring_db (`0130f36`, fast-forwarded onto its `develop/main`, not deployed): measurement queries filter by the selected timeseries ids, no joins; `installation=` /raw 11.9 s → 0.23 s, narrow windows 5.1 s → 0.14 s. Once deployed, v3 can go back to one `installation=` /raw request per tab and drop the per-device and unclipped-chunk workarounds.
