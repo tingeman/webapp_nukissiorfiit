@@ -327,18 +327,22 @@ class InstallationRawTest(V3ClientCase):
         self.assertEqual(len(self.measurement_requests()), 1)
 
     def test_all_loggers_one_set_per_logger(self):
-        """All loggers: one request set per logger of the installation, each for its own days, no installation param; split and joined as before"""
+        """All loggers: one request set per logger of the installation, for the window's chunks that overlap the logger's days, unclipped (R14), no installation param; split and joined as before"""
         m = self.model()
         loggers = self.loggers_of(m, MAST_M9)
         self.assertEqual([d["value"] for d in loggers], [TEKBOX_M9, CAMPBELL_M9])
         r = self.client.installation_raw(MAST_M9, M9_START, M9_END, loggers=loggers, now=NOW)
         reqs = [p for _k, p in self.measurement_requests()]
-        self.assertEqual([without_dates(p) for p in reqs],
-                         [{"deveui": "feedbeefcafe0001"}, {"station": M9, "serial": "12215"}])
-        self.assertEqual([(p["start"], p["end"]) for p in reqs],
-                         [("2024-10-14T00:00:00Z", "2024-10-18T23:59:59Z"),
-                          ("2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z")])
-        self.assertEqual(len(r.requests), 2)
+        chunks = api_client.raw_chunks(M9_START, M9_END, 1, NOW)
+        tekbox = [c for c in chunks if c[0] <= "2024-10-18T23:59:59Z" and c[1] >= "2024-10-14T00:00:00Z"]
+        campbell = [c for c in chunks if c[0] <= "2026-09-23T23:59:59Z" and c[1] >= "2026-09-19T00:00:00Z"]
+        expected = ([({"deveui": "feedbeefcafe0001"}, c) for c in tekbox]
+                    + [({"station": M9, "serial": "12215"}, c) for c in campbell])
+        got = [(without_dates(p), (p["start"], p["end"])) for p in reqs]
+        key = lambda x: (sorted(x[0].items()), x[1])       # noqa: E731 (parallel: any order)
+        self.assertEqual(sorted(got, key=key), sorted(expected, key=key))
+        self.assertEqual(len(tekbox) + len(campbell), len(reqs))
+        self.assertEqual(len(r.requests), len(reqs))
         self.assertEqual({s.details["installation"] for s in r.series.values()}, {MAST_M9})
         parts = api_client.split_by_logger(r.series, m)
         self.assertEqual([d["value"] for d, _s in parts], [TEKBOX_M9, CAMPBELL_M9])

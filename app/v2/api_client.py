@@ -244,6 +244,13 @@ def _add_years(when: dt.datetime, years: int) -> dt.datetime:
         return when.replace(year=when.year + years, month=3, day=1)
 
 
+def _chunk_time(value) -> dt.datetime:
+    """A chunk bound (ISO string with "Z", or a datetime) as an aware UTC datetime."""
+    if isinstance(value, dt.datetime):
+        return _as_utc(value)
+    return _as_utc(dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")))
+
+
 def raw_chunks(start, end, years: int, now: dt.datetime | None = None) -> list:
     """As ``daily_chunks``, but in pieces of ``years`` years counted from the start (phase 1's
     rule; a Full view of one year up to its end date is one request)."""
@@ -733,9 +740,13 @@ class Client:
           (``logger_params``: serial -> station + serial, deveui -> deveui) for start..end.
         - else ``loggers`` (catalogue logger entries with "value", "first", "last", e.g. the
           station model's devices that recorded the installation): one such request set per
-          logger whose days (first..last, whole UTC days) overlap start..end, for its part of
-          start..end (``logger_overlap``, as v2's All loggers load and zoom); a logger that does
-          not overlap makes no request. All request sets go through one parallel cap.
+          logger whose days (first..last, whole UTC days) overlap start..end (``logger_overlap``);
+          a logger that does not overlap makes no request. Each set holds the raw chunks of the
+          whole start..end that overlap the logger's days, unclipped to those days (v2's All
+          loggers load clips; a Full load or zoom is one chunk, so one request): the rows are the same
+          (a logger has no data outside its days), but on monitoring_db a window that starts
+          near a logger's first measurement can take ~4 s instead of ~0.2 s (query plan, roadmap
+          R14; measured 2026-12-05). All request sets go through one parallel cap.
 
         Chunked as ``raw`` (raw_chunk_years from each set's start). Kept: the columns whose
         details ``installation`` equals ``installation`` (a column without that field, from an
@@ -754,8 +765,12 @@ class Client:
             sets = []
             for lg in loggers or []:
                 part = logger_overlap(lg, start, end, now)
-                if part is not None:
-                    sets.append((logger_params(lg["value"]), raw_chunks(*part, self.raw_chunk_years, now)))
+                if part is None:
+                    continue
+                # the window's own chunks, unclipped (R14), only those that overlap the logger's days
+                pieces = [c for c in raw_chunks(start, end, self.raw_chunk_years, now)
+                          if _chunk_time(c[0]) <= part[1] and _chunk_time(c[1]) >= part[0]]
+                sets.append((logger_params(lg["value"]), pieces))
         tasks = [(params, piece) for params, pieces in sets for piece in pieces]
         payloads, timings, wall = self._fetch_tasks("raw", tasks, deadline)
         series: dict = {}

@@ -184,13 +184,13 @@ class MastFullTest(MastCase):
         self.assertNotIn(sid({"card": NAME, "scope": MAST_M9, "part": "graph"}), r)
 
     def test_full_all_loggers_overlap_only(self):
-        """Full, All loggers, the whole period: /raw for its last year from the logger that overlaps it only (the Campbell), no installation=; the mast's columns only"""
+        """Full, All loggers, the whole period: /raw for its last year (the whole year, not clipped to the logger's days: R14) from the logger that overlaps it only (the Campbell), no installation=; the mast's columns only"""
         model = self.model()
         self.open(model, MAST_M9, period=PERIOD, mode="full")
         raw = self.measurements("raw")
         self.assertEqual([{k: v for k, v in p.items() if k not in ("start", "end")} for p in raw],
                          [{"station": "NUKI-SIS-M9", "serial": "12215"}])
-        self.assertEqual((raw[0]["start"], raw[0]["end"]), ("2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z"))
+        self.assertEqual((raw[0]["start"], raw[0]["end"]), ("2025-09-24T00:00:00Z", "2026-09-23T23:59:59Z"))
         part = self.part(MAST_M9, NAME)
         joined = " ".join(titles(part["figure"]))
         self.assertNotIn("Battery", joined)
