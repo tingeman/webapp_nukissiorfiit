@@ -513,11 +513,10 @@ class Client:
             if hit is None:
                 return
             try:
-                groups = self._groups(hit[1])
+                groups = self._stations(hit[1])
             except (KeyError, TypeError, ValueError, AttributeError):
                 return
-            keys = [("v2", ident) for _label, idents in sorted(groups.items(), key=lambda g: _mast_sort_key(g[0]))
-                    for ident in idents]
+            keys = [("v2", ident) for _label, ident in sorted(groups.items(), key=lambda g: _mast_sort_key(g[0]))]
             self._enqueue([k for k in keys if not self._fresh(k)])
 
     def metadata_v1(self) -> dict:
@@ -531,25 +530,34 @@ class Client:
 
     # ---- mast catalogue ----
 
-    def _groups(self, meta: dict) -> dict:
-        """{mast label: [station identifiers]} of the v1 metadata: the stations whose
-        identifier fully matches NUKI_STATION_PATTERN, grouped by station name."""
-        groups: dict = {}
+    def _stations(self, meta: dict) -> dict:
+        """{mast label: station identifier} of the v1 metadata: the stations whose identifier
+        fully matches NUKI_STATION_PATTERN, one mast per station. Should two stations give
+        the same mast label, the lower identifier is kept and a warning names both."""
+        out: dict = {}
         for station in meta.get("stations") or []:
             ident = station.get("identifier")
             if not ident or not self.station_regex.fullmatch(ident):
                 continue
-            groups.setdefault(_mast_label(station.get("name") or ident), []).append(ident)
-        return groups
+            label = _mast_label(station.get("name") or ident)
+            other = out.get(label)
+            if other is not None:
+                keep, skip = sorted((other, ident))
+                logger.warning("Stations %s and %s have the same mast label %s: showing %s only",
+                               other, ident, label, keep)
+                out[label] = keep
+                continue
+            out[label] = ident
+        return out
 
-    def _known_empty(self, idents) -> bool:
-        """Every station's v2 metadata is cached (of any age) and has no logger with data."""
+    def _known_empty(self, ident) -> bool:
+        """The station's v2 metadata is cached (of any age) and has no logger with data."""
         with self._lock:
-            hits = [self._cache.get(("v2", ident)) for ident in idents]
-        if any(hit is None for hit in hits):
+            hit = self._cache.get(("v2", ident))
+        if hit is None:
             return False
         try:
-            return not any(_station_loggers(ident, hit[1]) for ident, hit in zip(idents, hits))
+            return not _station_loggers(ident, hit[1])
         except (KeyError, TypeError, ValueError, AttributeError):
             return False        # unknown: shown (its logger request will say what is wrong)
 
@@ -558,18 +566,18 @@ class Client:
 
             [{"name": "NUKI-SIS-M6", "station_identifiers": ["NUKI-SIS-M6"]}, ...]
 
-        Stations: identifier fully matches NUKI_STATION_PATTERN, grouped by station name. A
-        mast is left out only when the cached v2 metadata of all its stations is known to
-        have no logger with data (this never asks for v2 metadata). Queues the background
+        Stations: identifier fully matches NUKI_STATION_PATTERN; each is one mast. A mast
+        is left out only when the cached v2 metadata of its station is known to have no
+        logger with data (this never asks for v2 metadata). Queues the background
         warm-up of the stations' v2 metadata (warm_up). Raises ApiError."""
         meta = self.metadata_v1()
         try:
-            groups = self._groups(meta)
+            groups = self._stations(meta)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             logger.warning("API metadata has an unexpected shape: %s: %s", type(e).__name__, e)
             raise ApiError(texts.API_INVALID, f"metadata shape: {e}") from None
-        masts = [{"name": label, "station_identifiers": idents} for label, idents in groups.items()
-                 if not self._known_empty(idents)]
+        masts = [{"name": label, "station_identifiers": [ident]} for label, ident in groups.items()
+                 if not self._known_empty(ident)]
         masts.sort(key=lambda m: _mast_sort_key(m["name"]))
         self.warm_up()
         return masts
@@ -583,23 +591,21 @@ class Client:
                           "station": "<identifier>",
                           "first": "YYYY-MM-DDTHH:MM:SSZ", "last": "YYYY-MM-DDTHH:MM:SSZ"}, ...]}
 
-        Loggers (by first measurement) come from the v2 metadata of the mast's stations only
-        (1, or 2 for Mast 9); loggers without measurements are left out. Then queues the
+        Loggers (by first measurement) come from the v2 metadata of the mast's station only;
+        loggers without measurements are left out. Then queues the
         background warm-up of the other stations. Raises ApiError."""
         meta = self.metadata_v1()
         try:
-            idents = self._groups(meta).get(name)
-            if idents is None:
+            ident = self._stations(meta).get(name)
+            if ident is None:
                 return None
-            loggers = []
-            for ident in idents:
-                loggers += _station_loggers(ident, self.metadata_v2(ident))
+            loggers = _station_loggers(ident, self.metadata_v2(ident))
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             logger.warning("API metadata has an unexpected shape: %s: %s", type(e).__name__, e)
             raise ApiError(texts.API_INVALID, f"metadata shape: {e}") from None
         loggers.sort(key=lambda lg: (lg["first"] or "", lg["value"]))
         self.warm_up()
-        return {"name": name, "station_identifiers": idents, "loggers": loggers}
+        return {"name": name, "station_identifiers": [ident], "loggers": loggers}
 
     # ---- measurements ----
 

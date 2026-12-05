@@ -785,15 +785,6 @@ class HeadingTest(PageTestCase):
 
 
 class DescribeTest(unittest.TestCase):
-    def test_all_loggers_two_stations(self):
-        """All loggers on a mast with two stations: both station identifiers are in the text"""
-        masts = [{"name": "NUKI-SIS-M9", "loggers": [
-            {"value": "a", "station": "NUKI-SIS-M9", "label": "A (1), 2026-01-01 to 2026-01-02"},
-            {"value": "b", "station": "NUKI-SIS-M90", "label": "B (2), 2026-01-01 to 2026-01-02"}]}]
-        text = callbacks.describe(masts, "all:NUKI-SIS-M9")
-        self.assertEqual(text, texts.HEADING_SEP.join(
-            ["NUKI-SIS-M9", "NUKI-SIS-M9, NUKI-SIS-M90", texts.HEADING_ALL.format(loggers="A (1); B (2)")]))
-
     def test_single_logger_station_differs_from_mast(self):
         """a single logger on a mast named differently from its station: the station is in the text"""
         masts = [{"name": "Mast X", "loggers": [

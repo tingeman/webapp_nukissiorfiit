@@ -9,7 +9,7 @@
    profile of the slider's day while it is dragged, without a request. Everything it uses is
    in the "profile" store, made by profile.store_data and figures.profile_spec: per depth
    (row) and day the mean, min, max and the annual envelope (amax, amin), per day the valid
-   days of the envelope's window (and the station, Mast 9), and in store.draw the figure
+   days of the envelope's window, and in store.draw the figure
    layout, the trace styles, which traces each envelope choice shows, the day marker and the
    label templates, and in store.source the mast and logger the profile is from (it starts
    the label). This function only picks the day's values. Returns [profile figure,
@@ -34,11 +34,8 @@ window.dash_clientside.nuki = Object.assign(window.dash_clientside.nuki || {}, {
     var iso = window.dccFunctions.nukiDay;
     var field = new RegExp("\\{(\\w+)\\}", "g");     // str.format fields of texts.py
     var fmt = function (t, v) { return t.replace(field, function (m, k) { return k in v ? v[k] : m; }); };
-    var station = store.day_station ? store.station_list[store.day_station[i]] : null;
     var rows = [];
-    for (var r = 0; r < store.keys.length; r++) {
-      if (station === null || store.stations[r] === station) { rows.push(r); }
-    }
+    for (var r = 0; r < store.keys.length; r++) { rows.push(r); }
     var has = function (name) { return rows.filter(function (r) { return store[name][r][i] !== null; }); };
     var at = function (name, rs) { return rs.map(function (r) { return store[name][r][i]; }); };
     var depth = function (rs) { return rs.map(function (r) { return -store.depths[r]; }); };
@@ -64,7 +61,6 @@ window.dash_clientside.nuki = Object.assign(window.dash_clientside.nuki || {}, {
     var layout = Object.assign({}, draw.layout, {annotations: dayRows.length ? [] :
       [Object.assign({}, draw.no_day, {text: fmt(draw.no_day.text, {day: iso(day)})})]});
     var label = (store.source ? store.source + " · " : "") + fmt(draw.texts.label, {day: iso(day)});
-    if (station !== null) { label += fmt(draw.texts.station, {station: station}); }
     if (kinds.indexOf("annual-max") >= 0) {
       var days = Math.min(store.window, i + 1);
       label += fmt(draw.texts.annual, {start: iso(day - days + 1), end: iso(day), valid: store.valid[i], days: days});

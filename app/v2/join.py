@@ -11,9 +11,8 @@ the series of one logger.
 measurement); a series dict is the ``series`` of an api_client DailyResult or RawResult
 (API column key -> DailySeries / RawSeries).
 
-Join rule: columns are joined only within one station (a mast's loggers on different
-stations, or of two stations with the same mast name, are different strings a few metres
-apart, so their series stay apart; Mast 9 is one station, NUKI-SIS-M9, with the Tekbox and
+Join rule: columns are joined only within one station (loggers on different
+stations are different strings, so their series stay apart; Mast 9 is one station, NUKI-SIS-M9, with the Tekbox and
 the CR350 as two loggers and two boreholes, SIS2024-03 then SIS2026-02, and the ground
 temperatures of both holes join into one line per depth, the borehole change being marked
 like a logger change, see "Logger changes"), and only with the same series name, datatype and unit (so a Pa

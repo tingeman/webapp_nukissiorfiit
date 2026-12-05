@@ -358,15 +358,21 @@ class CatalogueTest(ClientTestCase):
         self.assertEqual([lg["first"] for lg in mast["loggers"]], ["2024-10-14T00:00:00Z", "2026-09-19T00:00:00Z"])
         self.assertEqual(self.api_requests("v2/metadata"), [{"station": "NUKI-SIS-M9"}])
 
-    def test_mast9_two_stations(self):
-        """the grouping by name stays (dormant): two stations of one name make one mast with the loggers of both"""
+    def test_duplicate_mast_label(self):
+        """two stations with the same mast label: the lower identifier is kept, the other is skipped, a warning names both"""
         meta = self.server.fixtures["metadata"]
         meta["stations"].append({"id": 98, "identifier": "NUKI-SIS-M90", "name": "NUKI-SIS-M9"})
-        meta["recording_devices"].append({"id": 98, "deveui": "feedbeefcafe0098", "display_name": "Tekbox_old",
-                                          "serial": "", "station_id": 98, "station_identifier": "NUKI-SIS-M90"})
-        mast = self.client.mast("NUKI-SIS-M9")
-        self.assertEqual(sorted(mast["station_identifiers"]), ["NUKI-SIS-M9", "NUKI-SIS-M90"])
-        self.assertEqual(sorted(p["station"] for p in self.api_requests("v2/metadata")), ["NUKI-SIS-M9", "NUKI-SIS-M90"])
+        for first in (False, True):         # the order in the metadata does not matter
+            if first:
+                meta["stations"].reverse()
+            client = Client(self.root_url, start_thread=ManualThreads())
+            with self.assertLogs("nuki.v2.api", "WARNING") as logs:
+                masts = client.masts()
+            nine = [m for m in masts if m["name"] == "NUKI-SIS-M9"]
+            self.assertEqual(nine, [{"name": "NUKI-SIS-M9", "station_identifiers": ["NUKI-SIS-M9"]}])
+            self.assertEqual(client.mast("NUKI-SIS-M9")["station_identifiers"], ["NUKI-SIS-M9"])
+            self.assertTrue(any("NUKI-SIS-M9" in m and "NUKI-SIS-M90" in m for m in logs.output), logs.output)
+        self.assertNotIn({"station": "NUKI-SIS-M90"}, self.api_requests("v2/metadata"))
 
     def test_mast13_without_tekbox(self):
         """NUKI-SIS-M13 has only CR300_M13: the Tekbox without measurements is left out"""

@@ -28,11 +28,8 @@ key, so that a zoom can replace the data trace by trace (callbacks.py). Lines br
 All loggers (T11): the series come from join.join (one series per depth or series name and
 station, spanning the loggers). A joined series' line breaks at every logger change (its
 ``breaks``), and a raw series is thinned per logger segment over the same window (same bin
-width). Inclination rows are then one per series name. With several stations (Mast 9) each
-row's traces are grouped by station (legend groups titled with the station identifier, the
-ground temperature colours per depth within a station, the second station's lines dotted).
-The logger changes are dashed vertical lines (``change_shapes``, layout shapes) with the
-logger's name above the figure (annotations).
+width). Inclination rows are then one per series name. The logger changes are dashed vertical lines
+(``change_shapes``, layout shapes) with the logger's name above the figure (annotations).
 """
 from __future__ import annotations
 
@@ -96,32 +93,23 @@ def rows(series: dict) -> list:
         if items:
             out.append(Row(key, title, items[0].unit, items, tall))
 
-    stations = []       # joined series: the stations in order of appearance
-    for s in series.values():
-        st = join.station(s)
-        if st is not None and st not in stations:
-            stations.append(st)
+    joined = any(join.station(s) is not None for s in series.values())
 
-    def by_station(items):      # several stations: a station's items together, stable
-        if len(stations) < 2:
-            return items
-        return sorted(items, key=lambda sel: stations.index(join.station(sel)))
-
-    add("ground", texts.ROW_GROUND, by_station(api_client.ground_temperature(series)), tall=True)
-    add("air", texts.ROW_AIR, by_station(api_client.weather(series, "AirTemp")))
-    add("humidity", texts.ROW_HUMIDITY, by_station(api_client.weather(series, "RelHum")))
-    add("pressure", texts.ROW_PRESSURE, by_station(api_client.weather(series, "BarometricPressure")))
+    add("ground", texts.ROW_GROUND, api_client.ground_temperature(series), tall=True)
+    add("air", texts.ROW_AIR, api_client.weather(series, "AirTemp"))
+    add("humidity", texts.ROW_HUMIDITY, api_client.weather(series, "RelHum"))
+    add("pressure", texts.ROW_PRESSURE, api_client.weather(series, "BarometricPressure"))
     angles = api_client.inclination(series)
-    if stations:        # joined: one row per series name (each station's series in it)
+    if joined:          # joined: one row per series name
         for name in dict.fromkeys(sel.label for sel in angles):
             add(f"inclination:{name}", texts.ROW_INCLINATION.format(name=name),
-                by_station([sel for sel in angles if sel.label == name]))
+                [sel for sel in angles if sel.label == name])
     else:
         for sel in angles:
             add(f"inclination:{sel.key}", texts.ROW_INCLINATION.format(name=sel.label), [sel])
-    add("heading", texts.ROW_HEADING, by_station(api_client.heading(series)))
-    add("sensor_temperature", texts.ROW_SENSOR_TEMPERATURE, by_station(api_client.sensor_temperature(series)))
-    add("battery", texts.ROW_BATTERY, by_station(api_client.battery(series)))
+    add("heading", texts.ROW_HEADING, api_client.heading(series))
+    add("sensor_temperature", texts.ROW_SENSOR_TEMPERATURE, api_client.sensor_temperature(series))
+    add("battery", texts.ROW_BATTERY, api_client.battery(series))
     return out
 
 
@@ -169,18 +157,9 @@ def _rgba(color: str, alpha: float) -> str:
 
 
 def row_colors(row: Row) -> list:
-    """Ground temperature: by depth rank (within each station of joined series, so a depth
-    has the same colour at both stations); other rows: the palette in order."""
+    """Ground temperature: by depth rank; other rows: the palette in order."""
     if row.key == "ground":
-        stations = list(dict.fromkeys(join.station(sel) for sel in row.items))
-        if len(stations) < 2:
-            return depth_colors(len(row.items))
-        out = [None] * len(row.items)
-        for st in stations:
-            idx = [i for i, sel in enumerate(row.items) if join.station(sel) == st]
-            for i, color in zip(idx, depth_colors(len(idx))):
-                out[i] = color
-        return out
+        return depth_colors(len(row.items))
     return [PALETTE[i % len(PALETTE)] for i in range(len(row.items))]
 
 
@@ -313,27 +292,14 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
     keys, bins = [], []
     row_bins = []           # per row: its largest bin width (None: not thinned)
     raw = mode == "raw"
-    stations = list(dict.fromkeys(join.station(sel) for row in rows_ for sel in row.items))
-    by_station = len(stations) > 1      # joined series of several stations (Mast 9)
     for r, row in enumerate(rows_, start=1):
         legend = f"legend{_axis_suffix(r)}"
         unit = unit_text(row.unit)
-        many = len(row.items) > 1 or by_station
-        titled = set()
+        many = len(row.items) > 1
         this_row = []
         for sel, color in zip(row.items, row_colors(row)):
             group = f"{row.key}|{sel.key}"
             common = dict(name=sel.label, legend=legend, legendgroup=group, showlegend=many)
-            name, dash = sel.label, "solid"
-            if by_station:      # a legend group per station in each row, titled with it
-                st = join.station(sel)
-                group = f"{row.key}|{st}"
-                common["legendgroup"] = group
-                if group not in titled:
-                    titled.add(group)
-                    common["legendgrouptitle"] = dict(text=st, font=dict(size=12, color=MUTED))
-                name = texts.TRACE_STATION.format(name=sel.label, station=st)
-                dash = "solid" if stations.index(st) == 0 else "dot"
             hover_unit = unit_text(sel.unit)
             if raw:
                 d = raw_trace_data(sel, *window, max_points=max_points)
@@ -342,16 +308,16 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
                     this_row.append(d["bin_seconds"])
                 fig.add_trace(go.Scatter(
                     x=d["x"], y=d["y"], mode=d["mode"], meta=sel.key, connectgaps=False,
-                    line=dict(color=color, width=1.4, dash=dash), marker=dict(color=color, size=4),
-                    hovertemplate=texts.HOVER_RAW.format(name=name, unit=hover_unit),
+                    line=dict(color=color, width=1.4), marker=dict(color=color, size=4),
+                    hovertemplate=texts.HOVER_RAW.format(name=sel.label, unit=hover_unit),
                     **common), row=r, col=1)
                 keys.append(sel.key)
                 continue
             d = daily_trace_data(sel.series)
             fig.add_trace(go.Scatter(
                 x=d["x"], y=d["mean"], customdata=list(zip(d["min"], d["max"])), mode="lines",
-                meta=sel.key, connectgaps=False, line=dict(color=color, width=1.5, dash=dash),
-                hovertemplate=texts.HOVER_DAILY.format(name=name, unit=hover_unit),
+                meta=sel.key, connectgaps=False, line=dict(color=color, width=1.5),
+                hovertemplate=texts.HOVER_DAILY.format(name=sel.label, unit=hover_unit),
                 **common), row=r, col=1)
             keys.append(sel.key)
         row_bins.append(max(this_row) if this_row else None)
@@ -507,7 +473,7 @@ def profile_spec(store: dict, revision: str) -> dict:
          "envelopes": ENVELOPE_TRACES, "no_day": the annotation of a day without data (its
          text a template with {day}), "marker": the day marker on the data figure
          (day_marker without x0/x1), "texts": the label templates (texts.py, str.format
-         fields: {day}, {station}, {start}, {end}, {valid}, {days})}"""
+         fields: {day}, {start}, {end}, {valid}, {days})}"""
     marker = day_marker("2000-01-01")
     del marker["x0"], marker["x1"]
     return {
@@ -516,7 +482,7 @@ def profile_spec(store: dict, revision: str) -> dict:
         "no_day": dict(text=texts.PROFILE_NO_DAY, x=0.5, y=0.5, xref="paper", yref="paper",
                        showarrow=False, font=dict(size=15, color=MUTED)),
         "marker": marker,
-        "texts": {"label": texts.PROFILE_LABEL, "station": texts.PROFILE_LABEL_STATION,
+        "texts": {"label": texts.PROFILE_LABEL,
                   "annual": "; " + texts.PROFILE_LABEL_ANNUAL, "short": texts.PROFILE_LABEL_SHORT},
     }
 

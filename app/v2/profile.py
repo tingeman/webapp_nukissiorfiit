@@ -11,7 +11,6 @@ even to the page's own server.
     rolling_envelope(mean, count)        -> the annual envelope of every day at once (numpy)
     trumpet_envelope(m, day_index, rows) -> the same for one day by trumpet.trumpet (the
                                             reference the tests compare rolling_envelope with)
-    day_stations(stations, count)        -> the station each day's profile uses (Mast 9)
     slider_marks(first, last)            -> marks at month (or quarter, year) starts
 
 Days are integers: days since 1970-01-01 (UTC), so the slider's value is the day itself and
@@ -41,12 +40,7 @@ loggers, kept when the day marker is set).
 
 All loggers (T11): the store is built from the joined ground temperatures (join.py: one
 series per depth and station, spanning the loggers; on a day two loggers both recorded, the
-later logger's value is kept). With several stations (Mast 9: two strings a few metres
-apart) a day's profile and its annual envelope use one station only: the station with data
-on that day (the one whose data starts later if both have), else the one with the latest
-data before it. The store then also has ``"stations"`` (the station of each row),
-``"station_list"`` (the stations) and ``"day_station"`` (per day an index into
-station_list), and ``"valid"`` counts the day's station only.
+later logger's value is kept). The store then also has ``"stations"`` (the station of each row).
 
 Size: 5 numbers per depth and day (about 6 bytes each in JSON), e.g. about 110 KB for 5
 depths and 220 KB for 10 depths over two years. It is sent to the browser once per load and
@@ -206,30 +200,6 @@ def trumpet_envelope(m: Matrices, i: int, rows=None) -> dict:
             "valid_days": max(t["valid_days"], default=0)}
 
 
-# ---- several stations (Mast 9) ----------------------------------------------------------------
-
-def day_stations(stations: list, count: np.ndarray):
-    """(station list, per day an index into it) of rows with several stations, or None: the
-    station with data on the day (the one whose data starts later if both have), else the
-    one with the latest data before it, else the one whose data starts first."""
-    names = list(dict.fromkeys(stations))
-    if len(names) < 2:
-        return None
-    n = count.shape[1]
-    idx = np.arange(n)
-    has = {st: (count[[r for r, s in enumerate(stations) if s == st]] > 0).any(axis=0) for st in names}
-    start = {st: (int(np.flatnonzero(h)[0]) if h.any() else n) for st, h in has.items()}
-    order = sorted(names, key=lambda st: start[st])     # stable: catalogue order on a tie
-    best = np.full(n, names.index(order[0]), dtype=np.int64)
-    best_i = np.full(n, -1)
-    for st in order:            # by start; a later start wins a tie
-        last = np.maximum.accumulate(np.where(has[st], idx, -1))    # latest data day <= i
-        take = (last >= 0) & (last >= best_i)
-        best = np.where(take, names.index(st), best)
-        best_i = np.where(take, last, best_i)
-    return names, best
-
-
 # ---- the store ----------------------------------------------------------------------------------
 
 def store_data(selected: list, logger_value) -> dict:
@@ -245,17 +215,9 @@ def store_data(selected: list, logger_value) -> dict:
            "mean": [_rounded(a) for a in m.mean], "min": [_rounded(a) for a in m.min],
            "max": [_rounded(a) for a in m.max],
            "amax": [_rounded(a) for a in amax], "amin": [_rounded(a) for a in amin]}
-    valid = n_valid.max(axis=0)
     if any(join.is_joined(s) for s in items):
-        stations = [join.station(s) for s in items]
-        out["stations"] = stations
-        per_day = day_stations(stations, m.count)
-        if per_day is not None:
-            names, best = per_day
-            out["station_list"], out["day_station"] = names, best.tolist()
-            row_station = np.array([names.index(s) for s in stations])
-            valid = np.where(row_station[:, None] == best[None, :], n_valid, 0).max(axis=0)
-    out["valid"] = valid.tolist()
+        out["stations"] = [join.station(s) for s in items]
+    out["valid"] = n_valid.max(axis=0).tolist()
     lo, hi = math.floor(float(np.nanmin(m.min))), math.ceil(float(np.nanmax(m.max)))
     out["x_range"] = [lo, hi if hi > lo else lo + 1]
     out["depth_max"] = float(m.depths.max())

@@ -98,8 +98,6 @@ ROW_THINNED = "{title}, thinned (min/max per ~{bin})"
 # {name} the series label, {unit} its unit (may be empty)
 HOVER_DAILY = ("%{{x|%Y-%m-%d}}<br>mean %{{y:.3f}} {unit}<br>"
                "min %{{customdata[0]:.3f}} · max %{{customdata[1]:.3f}}<extra>{name}</extra>")
-# All loggers with several stations (Mast 9): a trace's hover name ({name} the series label)
-TRACE_STATION = "{name} ({station})"
 # the label at a logger change (dashed line): {logger} the logger's name
 CHANGE_LABEL = "{logger}"
 # the same when the ground temperatures move to another borehole: {installation} its identifier
@@ -129,8 +127,6 @@ PROFILE_LABEL = "Daily mean of {day}"
 PROFILE_LABEL_ANNUAL = ("annual envelope from the daily means of {start} to {end} "
                         "({valid} of {days} days with data)")
 PROFILE_LABEL_SHORT = " (the loaded data starts on {start})"
-# All loggers with several stations: the station the profile is from
-PROFILE_LABEL_STATION = ", station {station}"
 PROFILE_MEAN = "Daily mean"
 PROFILE_DAY_BAND = "Day min/max"
 PROFILE_ANNUAL_MAX = "Annual max"

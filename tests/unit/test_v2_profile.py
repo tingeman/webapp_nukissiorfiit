@@ -108,7 +108,7 @@ class ProfileLayoutTest(unittest.TestCase):
         self.assertEqual(stack, [])
         # the store fields the JS reads are the ones store_data/profile_callbacks write
         for name in ("first", "n", "keys", "depths", "labels", "mean", "min", "max", "amax", "amin", "valid",
-                     "window", "draw", "shapes", "day_station", "station_list", "stations", "source"):
+                     "window", "draw", "shapes", "source"):
             self.assertRegex(js, rf"store\.{name}\b|\"{name}\"", name)
 
 
@@ -176,15 +176,15 @@ class ProfileTest(ProfileCase):
         json.dumps(draw)                            # plain JSON for the browser
 
     def test_label_texts(self):
-        """the label templates are texts.py's, with only the fields the JS fills (day, station, start, end, valid, days)"""
+        """the label templates are texts.py's, with only the fields the JS fills (day, start, end, valid, days)"""
         *_, store = self.load_all(CAMPBELL_M13, "2026-10-01", "2026-10-05")
         t = store["draw"]["texts"]
         self.assertEqual(t["label"], texts.PROFILE_LABEL)
         self.assertEqual(t["annual"], "; " + texts.PROFILE_LABEL_ANNUAL)
-        self.assertEqual((t["short"], t["station"]), (texts.PROFILE_LABEL_SHORT, texts.PROFILE_LABEL_STATION))
+        self.assertEqual(t["short"], texts.PROFILE_LABEL_SHORT)
         fields = {f for text in t.values() for _, f, spec, _ in string.Formatter().parse(text) if f}
         fields.add(next(f for _, f, _, _ in string.Formatter().parse(store["draw"]["no_day"]["text"]) if f))
-        self.assertLessEqual(fields, {"day", "station", "start", "end", "valid", "days"})
+        self.assertLessEqual(fields, {"day", "start", "end", "valid", "days"})
         label = (t["label"].format(day="2026-10-05")
                  + t["annual"].format(start="2026-10-01", end="2026-10-05", valid=4, days=5)
                  + t["short"].format(start="2026-10-01"))

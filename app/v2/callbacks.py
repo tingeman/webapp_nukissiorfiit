@@ -11,8 +11,8 @@ Data flow (requests per action in the plan, "Phase 2 design"):
 
 1. Page load (``url``): the mast list (``client.masts()``: v1 metadata only, cached by the
    client) into the ``masts`` store, without loggers; the first mast.
-2. Mast -> ``client.mast(name)``: the mast's loggers from the v2 metadata of its stations
-   only (1, or 2 for Mast 9; cached by the client, which then warms up the other stations
+2. Mast -> ``client.mast(name)``: the mast's loggers from the v2 metadata of its station
+   only (cached by the client, which then warms up the other stations
    in the background, T17). The ``masts`` store gets the mast's "loggers" (the other masts
    keep theirs or have none yet), which every later callback reads; the logger options,
    default the logger with the latest data (``default_logger``).
@@ -60,7 +60,7 @@ Data flow (requests per action in the plan, "Phase 2 design"):
    /raw for the one-year window (full_period) per logger with data in it, then the profile's
    /daily per such logger. The ``view`` store then also holds the mast's ``loggers``, and a
    zoom refetches /raw for the window per logger with data in it. The ``profile`` store comes
-   from the joined ground temperatures (one station per day: profile.day_stations).
+   from the joined ground temperatures.
 
 8. Download (T12, download.py): its own selectors. The ``masts`` store (after the mast's
    loggers have arrived) -> the download checklist (the mast's
@@ -792,7 +792,7 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
         prevent_initial_call=True,
     )
     def fill_loggers(mast_name, masts):
-        # the mast's loggers: v2 metadata of its stations only (T17); they go into the masts
+        # the mast's loggers: v2 metadata of its station only (T17); they go into the masts
         # store with the logger value, so the callbacks the logger triggers see them
         if find_mast(masts, mast_name) is None:
             return no_update, [], None, no_update
