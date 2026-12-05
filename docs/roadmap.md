@@ -4,7 +4,11 @@ Planned work for the app. Each item says where it came from.
 
 ## Ongoing
 
-No plan in progress (2026-12-05). The cleanup (R3, R9, R12) is done on `agent-cleanup` and goes out with the next release. Open: R4, R6, R7, R8, R10, R11.
+| Plan | Items | State |
+|---|---|---|
+| v3 page layout ([PLAN](plan/PLAN_v3-layout.md), [STATUS](plan/STATUS_v3-layout.md)) | R13 (touches R10) | Approved 2026-12-05, in progress |
+
+The cleanup (R3, R9, R12) is done on `agent-cleanup` and goes out with the next release. Open: R4, R6, R7, R8, R10, R11.
 
 ## Phase 1: API v2 (PLAN_api-v2, done: deployed in 2026.2, 2026-11-15; archived)
 
@@ -35,6 +39,7 @@ mapping; `app/rawseries.py`: raw data thinned for plotting).
 | R10 | **Ground temperature profile below the ground temperature time series** (v2 page, for future consideration). Today the profile has its own card below the figure. Putting it right under the ground temperature row means rethinking the page structure: the time series is one figure with linked x axes for all sensor groups (zoom and pan apply to all), so the profile either splits that figure (and the linked axes have to be kept across figures, e.g. by syncing `relayout` events) or goes into it as a subplot with its own non-linked axes. | Profile and time series read together | You, review of phase 2 (2026-11-15) |
 | R11 | **Day marker as a thin line** instead of the full-day band on the main figure (the band extends the x axis one day past the last daily point). | Cleaner end of the axis | STATUS_api-v2 open questions (kept as is, owner 2026-12-04) |
 | ~~R12~~ | **Done 2026-12-05** (cleanup plan, branch `agent-cleanup`, not yet released). ~~**Remove the dormant two-station grouping.** Since the monitoring_db restructure (2026-12-02) every mast is one station (Mast 9 included), so grouping stations by `name` into one mast (`api_client.py` `_groups`, legend groups in `figures.py`, `profile.py`) is unused. Kept in 2026.5 and tested with a synthetic duplicate-name station.~~ | Less code | archive/PLAN_v2-switchover_COMPLETE.md, design notes |
+| R13 | **v3 page at `/app/nuki/v3/` (under construction).** Same controls as today; below them, a tab per installation of the station (boreholes: ground temperature time series, profile, trumpet; masts and other kinds: line plots of every series), a "Recording devices" tab for health and unattached sensors, an optional comparison axis (1-2 station series, linked x), and a station-level download below the tabs. Plot types as reusable modules. | Installation-centred view; compare across installations | You (2026-12-05); PLAN_v3-layout |
 
 ## Finished plans
 
