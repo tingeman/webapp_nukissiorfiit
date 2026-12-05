@@ -3,15 +3,18 @@
 Plan: [PLAN_v3-layout.md](PLAN_v3-layout.md). Branch: `agent-v3-layout`.
 
 ## Now
-T5 (borehole cards) and T9 (download card) in parallel (implementer); then T6 + T7 in parallel, then T8.
+T6 (mast tab) and T7 (Recording devices tab) in parallel (implementer); then T8 (comparison).
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
 - T4 2026-12-05: v3 plot builders, trumpet port; ran in parallel with T1. `cards/__init__.py` (card interface) moves to T5 (`dd1ebcf`)
 - T2 2026-12-05: api_client `station_model`, `installation_daily/raw`, `filtered_daily/raw`, `split_by_logger` (`160db86`)
 - T3 2026-12-05: v3 skeleton at /app/nuki/v3/ (second Dash app, one shared client, v2 control helpers moved to module level, /app/nuki/v3 → 301 to the slash; card interface in `app/v3/cards/__init__.py`) (`584674a`)
+- T5 2026-12-05: borehole cards (time series, profile, trumpet) and shared tab-data loading `app/v3/cards/data.py` (`afa0d8c`)
+- T9 2026-12-05: station download card, v2 download reused; ran in parallel with T5 (`ec667b4`)
 
 ## Open questions
+- T8: a pick change re-runs the tab loader, including the installation fetch, because the series are not kept on the server. Plan: avoid the base refetch without a server-side cache (decide in T8; a shared cache would be a deployment change).
 
 ## Notes for the next session
 - The API lists installations by identifier (mast first): v3 orders tabs itself.
@@ -25,3 +28,4 @@ T5 (borehole cards) and T9 (download card) in parallel (implementer); then T6 + 
   - The page is served at `/app/nuki/v3/`, unlinked, with an under-construction banner.
 - T2 choices (accepted): device sensors = sensors without an installation, whatever their role (as the plan's Assumptions say); picker items fetch with `installation` too (both M9 boreholes have GroundTemp01..03); picker units come from a fixed table (`SERIES_LABELS`; v2 metadata has no units); depth labels "-0.10 m" as v2; devices without measurements are left out; in installation mode the logger-change time is the first measurement within that installation.
 - v3 links v2's Bootstrap and style.css from /app/nuki/assets/ (no copies); move the files when v3 replaces v2. The profile slider's tooltip JS is in v2's `assets/profile.js` too.
+- T5 not checked in a browser: clientside drawing order (profile day marker after the time series copy), the double spinner. The trumpet in Full mode almost always shows the "needs a whole year" note (Full range ≤ 1 year). Control changes rebuild the tab content (slider and envelope reset; zoom is kept across Daily/Full).
