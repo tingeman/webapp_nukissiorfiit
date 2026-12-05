@@ -69,6 +69,9 @@ TRUMPET_NO_YEAR = ("The trumpet plot needs a whole hydrological year (1 August t
                    "period (in Daily mode: Full loads at most one year).")
 TRUMPET_ERROR = "The daily data for the trumpet plot could not be loaded. {reason}"
 
+# ---- generic line card (T6: mast and any other installation kind) -----------------------------
+GENERIC_NO_DATA = "No data at this installation in the chosen period."
+
 # ---- download card (station level, below the tabs) -------------------------------------------
 # v2's wording: the same form, and v2.download / v2.callbacks.download_file write the messages
 DOWNLOAD_INTRO = _v2.DOWNLOAD_INTRO
@@ -78,3 +81,13 @@ DOWNLOAD_LOGGERS = _v2.DOWNLOAD_LOGGERS
 DOWNLOAD_ALL = _v2.DOWNLOAD_ALL
 DOWNLOAD_BUTTON = _v2.DOWNLOAD_BUTTON
 DOWNLOAD_RUNNING = _v2.DOWNLOAD_RUNNING
+
+# ---- Recording devices card (T7) --------------------------------------------------------------
+DEVICES_PICK = "Recording device"
+DEVICES_NONE = "This station has no recording device with measurements."
+# the tab's note for a device whose sensors all belong to installations ({device} its name)
+DEVICE_NO_SENSORS = ("{device} has no sensors outside the installations (such as its battery), "
+                     "so there is nothing to show here. Its other series are in the installation tabs.")
+# the tab's alert: {device} the device's name, {start}, {end} the period
+DEVICE_NO_DATA = "No data from {device} between {start} and {end}."
+DEVICE_NO_SERIES = "No series of this device in the chosen period."

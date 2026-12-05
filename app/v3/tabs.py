@@ -26,7 +26,8 @@ v3/cards/data.py.
 from __future__ import annotations
 
 from . import texts
-from .cards import TabContext, data, download, gt_profile, gt_timeseries, placeholder, trumpet
+from .cards import TabContext, data, download, generic_lines, gt_profile, gt_timeseries, placeholder, trumpet
+from .cards import devices
 
 DEVICES = "_devices"        # scope (and tab value) of the Recording devices tab
 STATION = "_station"        # scope of the station-level cards below the tabs
@@ -40,12 +41,16 @@ MODULES: dict = {          # card name -> card module; names missing here are pl
     gt_timeseries.NAME: gt_timeseries,
     gt_profile.NAME: gt_profile,
     trumpet.NAME: trumpet,
+    generic_lines.NAME: generic_lines,
+    devices.NAME: devices,
     download.NAME: download,
 }
 
 # installation kind (or DEVICES) -> the fetcher of its tab's data (v3.cards.data.FETCHERS);
-# T6 adds the mast/other kinds ("installation" too), T7 the Recording devices tab
-FETCHERS = {"borehole": "installation"}
+# any other installation kind (and none) gets OTHER_FETCHER, as it gets OTHER_CARDS (T6);
+# the Recording devices tab: the filtered fetch of the picked device (T7)
+FETCHERS = {"borehole": "installation", "mast": "installation", DEVICES: "devices"}
+OTHER_FETCHER = "installation"
 
 
 def card(name: str):
@@ -80,8 +85,14 @@ cache_key = data.cache_key    # (scope, logger, start, end, mode)
 
 
 def fetcher_of(scope: str, kind: str | None = None) -> str | None:
-    """The fetcher name of a tab's data (None: the tab loads no data)."""
-    return FETCHERS.get(DEVICES if scope == DEVICES else kind)
+    """The fetcher name of a tab's data (None: the tab loads no data): FETCHERS by kind,
+    OTHER_FETCHER for an installation of any other kind; FETCHERS[DEVICES] for Recording
+    devices, none for the station-level cards."""
+    if scope == DEVICES:
+        return FETCHERS.get(DEVICES)
+    if scope == STATION:
+        return None
+    return FETCHERS.get(kind, OTHER_FETCHER)
 
 
 def is_single_logger(logger_value) -> bool:

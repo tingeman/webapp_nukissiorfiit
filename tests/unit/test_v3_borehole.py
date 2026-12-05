@@ -114,7 +114,7 @@ class BoreholeCase(ApiTestCase):
         outs = [(cid("graph"), "figure"), (cid("view"), "data")]
         outs += [(data.status_id(scope, p), "children") for p in ("message", "heading", "info")]
         outs += [(data.key_id(scope), "data")]
-        return self.post("zoom_graph", outs, [(cid("graph"), "relayoutData", relayout)],
+        return self.post("zoom_gt_timeseries", outs, [(cid("graph"), "relayoutData", relayout)],
                          state=[(cid("view"), "data", view)])
 
     def measurements(self, kind=None):
@@ -350,7 +350,9 @@ class CardsTest(BoreholeCase):
         deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
         clientside = [d for d in deps if d.get("clientside_function")]
         inputs = [" ".join(i["id"] for i in d["inputs"]) for d in clientside]
-        self.assertEqual(sum("tab-store" in i for i in inputs), 3)        # the three copies
+        copies = [d["output"] for d, i in zip(clientside, inputs) if "tab-store" in i]
+        self.assertEqual(sum(any(f'"card":"{n}"' in out for n in ("gt_timeseries", "gt_profile", "trumpet"))
+                             for out in copies), 3)        # the three copies of the borehole cards
         self.assertEqual(sum('"part":"day"' in i for i in inputs), 1)     # the profile drawing
         self.assertEqual(sum('"part":"year"' in i for i in inputs), 1)    # the trumpet year
         body = self.http.get(v3.URL_PREFIX).get_data(as_text=True)

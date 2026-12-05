@@ -31,9 +31,13 @@ first part), "logger" (the logger dropdown's value), "start", "end" ("YYYY-MM-DD
 ("daily" / "full"), "cards": the tab's card names, "devices": the station model's devices
 (without their sensors: split_by_logger and join.join need only the logger entries),
 "extra": anything a fetcher needs besides (T7: the picked device; T8: comparison picks)}.
+An ``extra`` dict with a "key" adds that key as a sixth element of the cache key (the picked
+device: another device is another load). ``PREPARE[fetch](model, logger)`` gives the
+initial (extra, label) of a fetcher that needs one (``"devices"``: the default device).
+``with_extra(req, extra)`` is the request with another extra (and key).
 ``v3.callbacks.show_tab`` builds the tab content, with the request, whenever the tab, the
 station model, the logger, the period or Daily/Full changes. Anything else that changes the
-request store's data (a picker of T7, say) triggers a load too.
+request store's data (the device picker of T7, ``with_extra``) triggers a load too.
 
 The load (``load_tab``, plain function ``load_outputs``)
 --------------------------------------------------------
@@ -68,8 +72,21 @@ Fetchers (``FETCHERS``)
 narrowed to it, split by logger and joined (``join.join``: the logger and borehole changes);
 Daily: /daily for the period; Full: /raw for the period's last year at most (v2's
 ``full_period``; a zoom kept across the switch: that window), plus, with ``need_daily``, /daily
-for the same days. T6 (mast tab) uses the same fetcher; T7 registers its own (filtered
-fetch of a device's sensors).
+for the same days. T6 (mast tab) uses the same fetcher.
+
+``"devices"`` (``fetch_devices``, Recording devices tab, T7): the device sensors of the picked
+device (request["extra"]: ``device_extra``), one filtered request per chunk
+(``filtered_daily``/``filtered_raw``: ``station`` + the device's serial/deveui +
+``sensor_name__in`` of its device sensors), the same Daily/Full windows as above; no request
+(a note: RequestProblem) for no device or a device without device sensors. The default device
+(``default_device``): the selected single logger, else the station's device with the latest
+measurement. A revisit of the tab after another device was picked (same logger; the period
+or Daily/Full may differ): show_tab's request has the default device, so the loader waits
+(``remembered_device``: no outputs) and the device card's picker puts the picked device back
+into the request, which loads it (none when the key store holds its key).
+
+Each fetcher reads through ``GETTERS[fetch](client, kind, source, lo, hi)`` (kind "raw" /
+"daily"; source: "scope", "station", "logger", "extra"), which the Full zoom uses too.
 
 Requests per action (borehole tab, installation fetcher):
 
@@ -140,7 +157,7 @@ def cache_key(scope: str, logger_value, start, end, mode) -> list:
 
 def same_but_mode(a, b) -> bool:
     """Two keys that differ at most in Daily/Full (the switch keeps a zoom)."""
-    return bool(a) and bool(b) and list(a[:4]) == list(b[:4])
+    return bool(a) and bool(b) and list(a[:4]) == list(b[:4]) and list(a[5:]) == list(b[5:])
 
 
 # ---- the request (built by v3.callbacks.show_tab) -------------------------------------------------
@@ -153,10 +170,66 @@ def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetc
             label: str | None = None, extra=None) -> dict:
     """The request of a tab (see the module docstring)."""
     mode = "full" if mode == "full" else "daily"
-    return {"key": cache_key(scope, logger_value, start, end, mode), "fetch": fetch, "scope": scope,
-            "station": (model or {}).get("station"), "label": label or scope, "logger": logger_value,
-            "start": start, "end": end, "mode": mode, "cards": list(cards),
-            "devices": [_device_entry(d) for d in (model or {}).get("devices") or []], "extra": extra}
+    if extra is None and fetch in PREPARE:
+        extra, own_label = PREPARE[fetch](model, logger_value)
+        label = own_label or label
+    req = {"key": cache_key(scope, logger_value, start, end, mode), "fetch": fetch, "scope": scope,
+           "station": (model or {}).get("station"), "label": label or scope, "logger": logger_value,
+           "start": start, "end": end, "mode": mode, "cards": list(cards),
+           "devices": [_device_entry(d) for d in (model or {}).get("devices") or []], "extra": None}
+    return with_extra(req, extra)
+
+
+def with_extra(req: dict, extra) -> dict:
+    """The request ``req`` with ``extra`` (its "key", if any, is the sixth element of the key)."""
+    key = list(req["key"][:5])
+    if isinstance(extra, dict) and "key" in extra:
+        key.append(extra["key"])
+    return dict(req, key=key, extra=extra)
+
+
+# ---- the Recording devices tab (fetcher "devices", T7) ------------------------------------------
+
+def default_device(model, logger_value) -> str | None:
+    """The device shown first: the selected single logger (if a device of the station), else
+    the device with the latest last measurement; None without devices."""
+    devices = (model or {}).get("devices") or []
+    values = [d["value"] for d in devices]
+    if logger_value in values:
+        return logger_value
+    if not devices:
+        return None
+    return max(devices, key=lambda d: (d.get("last") or "", d.get("first") or ""))["value"]
+
+
+def device_extra(model, device_value, default: bool = False) -> dict:
+    """The request's extra of a device: {"key" and "device" the logger value, "sensor_names"
+    of its device sensors with data (station_model), "default" picked by default_device}."""
+    device = next((d for d in (model or {}).get("devices") or [] if d.get("value") == device_value), None)
+    names = [s["name"] for s in (device or {}).get("sensors") or [] if s.get("name") and s.get("timeseries")]
+    return {"key": device_value, "device": device_value, "sensor_names": list(dict.fromkeys(names)),
+            "default": default}
+
+
+def _prepare_devices(model, logger_value):
+    return device_extra(model, default_device(model, logger_value), default=True), texts.TAB_DEVICES
+
+
+def remembered_device(req, key_state) -> str | None:
+    """The device to show instead of the request's default one: the key store's device, when
+    it holds a load of this tab with the same logger and another device of the station (a
+    revisit after a pick; see the module docstring). None otherwise."""
+    extra = (req or {}).get("extra")
+    old = (key_state or {}).get("key")
+    if not (isinstance(extra, dict) and extra.get("default")) or not old or len(old) < 6:
+        return None
+    new = req.get("key") or []
+    if list(old[:2]) != list(new[:2]) or old[5] == extra.get("device"):
+        return None
+    return old[5] if old[5] in [d.get("value") for d in req.get("devices") or []] else None
+
+
+PREPARE = {"devices": _prepare_devices}
 
 
 def status(scope: str, req: dict):
@@ -278,9 +351,53 @@ def _joined(result, req: Request):
     return join.join(api_client.split_by_logger(result.series, req.model))
 
 
+def _get_installation(client, kind: str, source: dict, lo, hi):
+    """/raw or /daily of an installation (``installation=``), narrowed to a single logger."""
+    get = client.installation_raw if kind == "raw" else client.installation_daily
+    return get(source["scope"], lo, hi, logger_value=source.get("logger"))
+
+
+def _get_device(client, kind: str, source: dict, lo, hi):
+    """/raw or /daily of a device's device sensors: one filtered request per chunk."""
+    extra = source.get("extra") or {}
+    get = client.filtered_raw if kind == "raw" else client.filtered_daily
+    return get(source.get("station"), lo, hi, sensor_names=extra.get("sensor_names"), logger=extra.get("device"))
+
+
+GETTERS = {"installation": _get_installation, "devices": _get_device}
+
+
+def _source(req: Request) -> dict:
+    return {"scope": req.scope, "station": req.station, "logger": req.logger, "extra": req.extra}
+
+
 def fetch_installation(client, req: Request, need_daily: bool) -> Loaded:
     """The ``"installation"`` fetcher (see the module docstring). Raises ApiError (not for the
     extra /daily of Full mode: its error goes into ``daily_error``)."""
+    return _load(client, req, need_daily, "installation")
+
+
+def device_name(req: Request, value) -> str:
+    """The short label of a device of the request (its logger value if unknown)."""
+    device = next((d for d in req.devices if d.get("value") == value), None)
+    return join.short_label(device) if device else str(value)
+
+
+def fetch_devices(client, req: Request, need_daily: bool) -> Loaded:
+    """The ``"devices"`` fetcher (see the module docstring). Raises RequestProblem (no device,
+    no device sensors: no request) and ApiError."""
+    extra = req.extra if isinstance(req.extra, dict) else {}
+    if not extra.get("device"):
+        raise RequestProblem(texts.DEVICES_NONE, "info")
+    if not extra.get("sensor_names"):
+        raise RequestProblem(texts.DEVICE_NO_SENSORS.format(device=device_name(req, extra["device"])), "info")
+    return _load(client, req, need_daily, "devices")
+
+
+def _load(client, req: Request, need_daily: bool, fetch: str) -> Loaded:
+    """The Daily/Full load of a request through ``GETTERS[fetch]``."""
+    get = GETTERS[fetch]
+    source = _source(req)
     start, end = req.start, req.end
     period = v2_callbacks.day_bounds(start, end)
     revision = uuid.uuid4().hex[:8]
@@ -293,7 +410,7 @@ def fetch_installation(client, req: Request, need_daily: bool) -> Loaded:
             first, last, limited = v2_callbacks.full_period(start, end)
             shown = home = v2_callbacks.day_bounds(first, last)
             note = v2_texts.INFO_FULL_LIMIT if limited else None
-        raw = client.installation_raw(req.scope, *shown, logger_value=req.logger)
+        raw = get(client, "raw", source, *shown)
         joined = _joined(raw, req)
         loaded = Loaded(req=req, mode="full", series=joined.series, changes=joined.changes, loggers=joined.loggers,
                         shown=shown, home=home, period=period, window=shown if zoomed else None, note=note,
@@ -301,7 +418,7 @@ def fetch_installation(client, req: Request, need_daily: bool) -> Loaded:
         if need_daily:
             days = (home[0].date(), home[1].date())
             try:
-                daily = client.installation_daily(req.scope, *days, logger_value=req.logger)
+                daily = get(client, "daily", source, *days)
                 loaded.daily = _joined(daily, req).series
                 loaded.daily_range = days
                 loaded.parts.append((texts.INFO_KIND_DAILY, daily))
@@ -309,14 +426,14 @@ def fetch_installation(client, req: Request, need_daily: bool) -> Loaded:
                 loaded.daily_error = str(e)
         return loaded
     window = v2_callbacks.clip_window(req.window, period) if req.window else None
-    daily = client.installation_daily(req.scope, start, end, logger_value=req.logger)
+    daily = get(client, "daily", source, start, end)
     joined = _joined(daily, req)
     return Loaded(req=req, mode="daily", series=joined.series, changes=joined.changes, loggers=joined.loggers,
                   shown=period, home=period, period=period, window=window, parts=[(None, daily)],
                   daily=joined.series, daily_range=(start, end), revision=revision)
 
 
-FETCHERS = {"installation": fetch_installation}
+FETCHERS = {"installation": fetch_installation, "devices": fetch_devices}
 
 
 # ---- texts of the status ------------------------------------------------------------------------
@@ -327,10 +444,11 @@ def _alert(text: str, color: str):
 
 def who(req: Request, loggers=None) -> str:
     """The logger part of the heading: the single logger's name, or "All loggers: <names>"
-    (``loggers``: those with data; None: every device of the station)."""
-    if req.logger:
-        device = next((d for d in req.devices if d.get("value") == req.logger), None)
-        return join.short_label(device) if device else str(req.logger)
+    (``loggers``: those with data; None: every device of the station); the picked device's
+    name on the Recording devices tab."""
+    picked = req.extra.get("device") if isinstance(req.extra, dict) else None
+    if picked or req.logger:
+        return device_name(req, picked or req.logger)
     names = [join.short_label(d) for d in (loggers if loggers is not None else req.devices)]
     return v2_texts.HEADING_ALL.format(loggers="; ".join(names) or v2_texts.INFO_NO_LOGGER)
 
@@ -367,6 +485,8 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
         restore["window"] = key_state.get("loaded_window")
         return (key_state.get("message"), key_state.get("heading"), key_state.get("info"),
                 no_update, restore)
+    if remembered_device(req, key_state):       # the device card's picker changes the request
+        return (no_update,) * 5
     key = (req or {}).get("key")
     try:
         r = parse_request(req, key_state)
@@ -378,6 +498,12 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
         t0 = time.perf_counter()
         loaded = fetch(client, r, any(getattr(m, "NEEDS_DAILY", False) for m in modules))
         parts = card_parts(loaded, modules)
+    except RequestProblem as e:             # nothing to load (no request made): a note
+        message = _alert(str(e), e.color)
+        heading = v2_callbacks.heading(what(r), r.start, r.end, v2_texts.HEADING_NO_DATA)
+        return (message, heading, None, {"key": key, "fetch": req.get("fetch"), "parts": {}},
+                {"key": key, "window": None, "loaded_window": None, "message": message, "heading": heading,
+                 "info": None})
     except api_client.ApiError as e:        # the client logged it
         return failed(r, str(e), str(e), key)
     except Exception:       # a bug or an unexpected payload: message, log, page stays usable
@@ -391,7 +517,8 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
     info = v2_callbacks.info_parts(info_what(loaded, max(bins) if bins else None), loaded.parts, loaded.note, names)
     message = None
     if not loaded.series:
-        message = _alert(texts.TAB_NO_DATA.format(start=r.start.isoformat(), end=r.end.isoformat()), "info")
+        no_data = texts.DEVICE_NO_DATA if req.get("fetch") == "devices" else texts.TAB_NO_DATA
+        message = _alert(no_data.format(start=r.start.isoformat(), end=r.end.isoformat(), device=who(r)), "info")
         heading = v2_callbacks.heading(title, lo, hi, v2_texts.HEADING_NO_DATA, times=times)
     else:
         heading = v2_callbacks.heading(title, lo, hi, times=times)
@@ -457,13 +584,13 @@ def zoom_view(loaded: Loaded, keys: list, drawn_rows: list, fig) -> dict | None:
             "rows": figures.row_layout(drawn_rows, fig), "range": _iso(loaded.shown), "home": _iso(loaded.home),
             "period": _iso(loaded.period), "note": loaded.note, "window": _iso(loaded.window),
             "heading": what(req, loaded.loggers if req.logger is None else None), "station": req.station,
-            "devices": req.devices, "fetch": req.data.get("fetch")}
+            "devices": req.devices, "fetch": req.data.get("fetch"), "extra": req.extra}
 
 
 def fetch_window(client, view: dict, window):
-    """(series, info parts, logger names) of a Full zoom: /raw of the installation for the
-    window, joined as the load joins it."""
-    result = client.installation_raw(view["scope"], *window, logger_value=view.get("logger"))
+    """(series, info parts, logger names) of a Full zoom: /raw for the window, through the
+    load's getter (installation, or the device's filtered fetch), joined as the load joins it."""
+    result = GETTERS[view.get("fetch") or "installation"](client, "raw", view, *window)
     joined = join.join(api_client.split_by_logger(result.series, {"station": view.get("station"),
                                                                   "devices": view.get("devices") or []}))
     names = None if view.get("logger") else [join.short_label(lg) for lg in joined.loggers]
@@ -551,9 +678,14 @@ def zoom_outputs(client, relayout, view):
 
 def register_zoom(app, page, card: str):
     """The Full-mode zoom of a graph card: its ``card_id(card, scope, "graph")`` relayoutData,
-    its view store ``card_id(card, scope, "view")``."""
+    its view store ``card_id(card, scope, "view")``. The callback is named ``zoom_<card>``
+    (one per card: the tests pick a callback by name)."""
 
-    @app.callback(
+    def zoom_graph(relayout, view):
+        return zoom_outputs(page.client, relayout, view)
+
+    zoom_graph.__name__ = zoom_graph.__qualname__ = f"zoom_{card}"
+    return app.callback(
         Output(card_id(card, MATCH, "graph"), "figure", allow_duplicate=True),
         Output(card_id(card, MATCH, "view"), "data", allow_duplicate=True),
         Output(status_id(MATCH, "message"), "children", allow_duplicate=True),
@@ -563,8 +695,4 @@ def register_zoom(app, page, card: str):
         Input(card_id(card, MATCH, "graph"), "relayoutData"),
         State(card_id(card, MATCH, "view"), "data"),
         prevent_initial_call=True,
-    )
-    def zoom_graph(relayout, view):
-        return zoom_outputs(page.client, relayout, view)
-
-    return zoom_graph
+    )(zoom_graph)
