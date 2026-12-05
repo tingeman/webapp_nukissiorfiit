@@ -15,9 +15,6 @@ logger = logging.getLogger(__name__)
 class ConfigSettings(BaseSettings):
     DEBUG: bool = Field(..., env="DEBUG")
 
-    influxdb_url: str = Field(..., env="INFLUXDB_URL")
-    influxdb_token: str = Field(..., env="INFLUXDB_TOKEN")
-    influxdb_org: str = Field(..., env="INFLUXDB_ORG")
     # Root of the monitoring_db API (a trailing /api/v1 or /api/v2 is stripped by app/v2/api_client.py)
     backend_api_base_url: str = Field("http://host.docker.internal:8099", env="BACKEND_API_BASE_URL")
     backend_api_timeout_seconds: float = Field(30.0, env="BACKEND_API_TIMEOUT_SECONDS")
@@ -51,6 +48,8 @@ class ConfigSettings(BaseSettings):
 
     class Config:
         env_file = ".env"
+        # An env file may still set keys that are no longer fields (e.g. INFLUXDB_*): ignore them
+        extra = "ignore"
 
 
 def load_environment():

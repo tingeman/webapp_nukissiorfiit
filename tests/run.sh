@@ -21,8 +21,8 @@
 #   tools (IPython, ipdb) are not installed, and the Dockerfile's ARG PYTHON_IMAGE default is
 #   NUKI_PYTHON_IMAGE of compose.pins.env, and its stages are runtime, dev, prod (prod last,
 #   so a plain docker build builds it). One shared container.
-# * smoke tests (marked slow): the image started with its own command, a dummy env file and
-#   an unreachable INFLUXDB_URL on a private --internal network, with the stub API (run with
+# * smoke tests (marked slow): the image started with its own command and a dummy env file,
+#   on a private --internal network, with the stub API (run with
 #   the image's python) as the backend in the production URL form
 #   (http://<host>/mdb/api/v1). It must become healthy (its own HEALTHCHECK), answer 200 on
 #   /app/nuki/, redirect /app/nuki/v2/... (301) to the new paths, serve the review page, and
@@ -32,7 +32,7 @@
 #   the container). One app container
 #   for all smoke tests.
 #
-# Nothing leaves the workstation: no real API, InfluxDB or secrets are used. All containers
+# Nothing leaves the workstation: no real API or secrets are used. All containers
 # have names starting with a unique prefix and are removed at the end, together with the
 # network and the temporary directory. Nothing else is touched. Each test prints
 # "PASS: <name>" or "FAIL: <name>: <reason>". The last line is "ALL <n> TESTS PASSED"
@@ -113,11 +113,9 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 # The dummy env file (config.py reads /app/secrets/.env.$APP_ENV at import). No real values:
-# InfluxDB is unreachable (the InfluxDB code is due for removal and gets no stub), the
-# backend is the stub API in the production URL form.
+# The backend is the stub API in the production URL form.
 ENV_FILE="$T/env.production"
-printf '%s\n' 'DEBUG=False' 'INFLUXDB_URL=http://influxdb.invalid:8086' 'INFLUXDB_TOKEN=dummy-token' \
-  'INFLUXDB_ORG=dummy-org' 'BACKEND_API_BASE_URL=http://mdb-api:8099/mdb/api/v1' \
+printf '%s\n' 'DEBUG=False' 'BACKEND_API_BASE_URL=http://mdb-api:8099/mdb/api/v1' \
   'BACKEND_API_TIMEOUT_SECONDS=10' 'BACKEND_API_MAX_RETRIES=0' > "$ENV_FILE"
 chmod 0644 "$ENV_FILE"   # read by uid 30000 in the container
 ENV_MOUNT=(-e APP_ENV=production -v "$(hp "$ENV_FILE"):/app/secrets/.env.production:ro")
@@ -223,9 +221,10 @@ img_setup() {
     emit uid id -u
     emit user id -un
     emit pipcheck python -m pip check
-    emit imports python -c "import dash, dash_bootstrap_components, dash_ag_grid, plotly, pandas, flask, werkzeug, gunicorn, asgiref, pydantic, pydantic_settings, dotenv, requests, influxdb_client, matplotlib, kaleido, openpyxl"
+    emit imports python -c "import dash, dash_bootstrap_components, dash_ag_grid, plotly, pandas, flask, werkzeug, gunicorn, asgiref, pydantic, pydantic_settings, dotenv, requests, matplotlib, kaleido, openpyxl"
     emit ipython python -c "import IPython"
     emit ipdb python -c "import ipdb"
+    emit influx python -c "import influxdb_client"
   ' 2>&1)" || true
 }
 need_img() { [ -n "${F[img.uid.rc]:-}" ] || fail_t "the image check container did not run: ${F[img]:-}"; }
@@ -274,6 +273,7 @@ t_no_dev_tools() {
   [ "${F[img.ipython.rc]:-}" != 0 ] || fail_t "IPython is installed"
   [ "${F[img.ipdb.rc]:-}" != 0 ] || fail_t "ipdb is installed"
 }
+t_no_influx() { need_img; [ "${F[img.influx.rc]:-}" != 0 ] || fail_t "influxdb_client is installed"; }
 
 # ---- smoke tests ---------------------------------------------------------------------
 # The stub API ("mdb-api" on a private --internal network, run with the image's python) and
@@ -376,13 +376,14 @@ add_test "image runs as plotly, uid 30000" t_user
 add_test "image pip check passes" t_pip_check
 add_test "image python packages import" t_imports
 add_test "image lacks the dev tools IPython and ipdb" t_no_dev_tools
+add_test "image lacks the removed influxdb_client package" t_no_influx
 needs ""
 add_test "image command is gunicorn on :8050 without --reload" t_cmd
 add_test "image has a HEALTHCHECK on /app/nuki/ with python" t_healthcheck
 add_test "image Dockerfile ARG PYTHON_IMAGE equals NUKI_PYTHON_IMAGE in compose.pins.env (digest), prod is the last stage" t_pin
 
 needs app
-add_test --slow "smoke: app with unreachable InfluxDB starts and becomes healthy" t_smoke_healthy
+add_test --slow "smoke: app starts with the dummy env file and becomes healthy" t_smoke_healthy
 add_test --slow "smoke: gunicorn is PID 1 as uid 30000, without --reload" t_smoke_process
 add_test --slow "smoke: GET /app/nuki/ returns 200 with the Dash page" t_smoke_index
 add_test --slow "smoke: /app/nuki/v2/... answers 301 to /app/nuki/..., the review page is served at /app/nuki/v0p1-review/" t_smoke_redirects

@@ -14,7 +14,6 @@ plotly>=6.8,<7
 dash>=4.3,<5
 dash-bootstrap-components>=2.0,<3
 dash-ag-grid>=35.2,<36
-influxdb-client>=1.50,<2
 requests>=2.34,<3
 flask>=3.1,<4
 werkzeug>=3.1,<4

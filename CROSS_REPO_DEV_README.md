@@ -4,7 +4,6 @@ This file is the operational guide for cross-repo local development and the plac
 
 ## TODOs
 [] Ensure backend settings are in development and production .env files. Currently app is falling back to hard coded default settings (Release-C fix) See webapp_nuki.env.example for the variables and defaults.
-[] Remove `/app/django_integration` folder, and `mdb-postgres.env` files, they are no longer used after transition to data retrieval through REST API (Release-C fix) (roadmap R3)
 
 
 ## Scope
@@ -19,12 +18,9 @@ Goals:
 
 ## Local Development Path (Current)
 
-### Backend (local DB + Django develop stack)
-From backend repo root:
-
-```powershell
-docker compose --project-name mdb --env-file .\secrets\mdb-postgres.dev.env --env-file .\compose.pins.env -f .\compose.develop.yml up -d --build
-```
+### Backend (local monitoring_db develop stack)
+Start it from the backend repo (`dtu_sus_monitoring_db`) as described there (its README and `CLAUDE.md`).
+This app only needs the API reachable at `BACKEND_API_BASE_URL` (see `webapp_nuki.env.example`).
 
 ### Frontend (base compose + local override)
 From frontend repo root:
@@ -51,8 +47,8 @@ Validated working setup:
 Reachable URLs:
 
 - Frontend Dash app: <http://localhost:8050/app/nuki/>
-- Backend Django admin direct: <http://localhost:8099/admin/>
-- Backend Django admin via nginx: <http://localhost:8081/mdb/admin/>
+- Backend admin direct: <http://localhost:8099/admin/>
+- Backend admin via nginx: <http://localhost:8081/mdb/admin/>
 - Adminer: <http://localhost:8080>
 
 Important routing notes:
@@ -63,52 +59,39 @@ Important routing notes:
 
 ## Stop / Down Workflow
 
-### Stop both stacks (keep containers)
+### Stop the frontend stack (keep containers)
+
+Stop the backend stack from the backend repo.
 
 ```powershell
-# backend
-docker compose --project-name mdb --env-file .\secrets\mdb-postgres.dev.env --env-file compose.pins.env -f .\compose.develop.yml stop
-
 # frontend
 docker compose --project-name nuki -f .\compose.develop.yml -f .\compose.develop.local.yml stop
 ```
 
-### Remove both stacks (keep named volumes)
+### Remove the frontend stack
+
+Remove the backend stack from the backend repo.
 
 ```powershell
-# backend
-docker compose --project-name mdb --env-file .\secrets\mdb-postgres.dev.env -f .\compose.develop.yml down
-
 # frontend
 docker compose --project-name nuki -f .\compose.develop.yml -f .\compose.develop.local.yml down
 ```
-
-### Full reset (destructive: removes volumes)
-
-```powershell
-# backend only, includes DB volume removal
-docker compose --project-name mdb --env-file .\secrets\mdb-postgres.dev.env -f .\docker-compose.develop.yml down -v
-```
-
-Use full reset only when you intentionally want to wipe local DB state.
 
 ## Why Override Instead of Editing Base
 
 `compose.develop.yml` is kept as-is to preserve the existing working remote-db behavior.
 
-`compose.develop.local.yml` only overrides the mounted env files for `webapp_nuki`:
-- DB env: `secrets/webapp_nuki_mdb-postgres.dev.env`
+`compose.develop.local.yml` only overrides the mounted env file for `webapp_nuki`:
 - App env: `secrets/webapp_nuki.dev.env`
 
 This avoids accidental changes to production-like defaults.
 
 ## Local-Only Env Files
 
-Frontend local env files:
-- `secrets/webapp_nuki_mdb-postgres.dev.env`
+Frontend local env file:
 - `secrets/webapp_nuki.dev.env`
 
-These are local development files and should stay local-only.
+This is a local development file and should stay local-only.
 
 ## Git Workflow in Shared Workspace
 
@@ -142,30 +125,3 @@ Example commit style:
 - 2026-06-23: Added backend Bash dump script at `scripts/db/dump_postgres.sh` for full DB backups from env settings.
 - 2026-06-23: Added restore workflow in `scripts/db/restore_postgres.sh` that recreates DB from `template0`, pins Timescale extension version from `compose.pins.env`, and restores production dump into local DB.
 - 2026-06-23: Verified live local endpoints for backend and frontend stacks.
-
-## Production DB Dump Script (Bash)
-
-Backend repo provides a Bash backup script that reads DB settings from env files:
-
-```bash
-./scripts/db/dump_postgres.sh
-```
-
-Useful options:
-
-```bash
-# include roles/tablespaces globals
-./scripts/db/dump_postgres.sh --dump-globals
-
-# use a specific env file
-./scripts/db/dump_postgres.sh --env-file secrets/mdb-postgres.env
-
-# force dockerized pg_dump (portable on hosts without local pg tools)
-./scripts/db/dump_postgres.sh --docker
-```
-
-## Next Planned Work
-
-- Introduce backend API layer incrementally.
-- Migrate frontend data access from direct Django ORM integration to API calls.
-- Remove tight coupling between frontend and backend Django model internals.

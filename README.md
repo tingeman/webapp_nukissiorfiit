@@ -8,7 +8,6 @@
 [x] Inclinations in 3 separate but linked axes, so that variations are visible (individual scales) (phase 2 page: one row per inclination angle, own y scale, linked x axes)
 [] Map insert with location of station (grab location from station table in database) (roadmap R6)
 [] Photo of station (we will have to discuss how to best implement this) (roadmap R7)
-[] Remove old code that interacts with influxdb (roadmap R3)
 [x] Link the zooming in all axes (zoom in one axis should zoom in all axes – I know this is possible) (phase 2 page: one figure with shared x axes)
 [x] Some sort of indication that “I am working on it…” when data is being updated (Low priority, now that we have fast updates) (phase 2 page: loading spinners, download button disabled while running)
 [x] Graph of battery voltage (Maybe move to less prominent location?)
