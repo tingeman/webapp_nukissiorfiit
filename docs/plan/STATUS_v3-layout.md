@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-layout.md](PLAN_v3-layout.md). Branch: `agent-v3-layout`.
 
 ## Now
-T6 (mast tab) and T7 (Recording devices tab) in parallel (implementer); then T8 (comparison).
+T8 (implementer): comparison axis ("Compare with…" dropdown).
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
@@ -12,6 +12,7 @@ T6 (mast tab) and T7 (Recording devices tab) in parallel (implementer); then T8 
 - T3 2026-12-05: v3 skeleton at /app/nuki/v3/ (second Dash app, one shared client, v2 control helpers moved to module level, /app/nuki/v3 → 301 to the slash; card interface in `app/v3/cards/__init__.py`) (`584674a`)
 - T5 2026-12-05: borehole cards (time series, profile, trumpet) and shared tab-data loading `app/v3/cards/data.py` (`afa0d8c`)
 - T9 2026-12-05: station download card, v2 download reused; ran in parallel with T5 (`ec667b4`)
+- T6, T7 2026-12-05: mast/generic tab (`generic_lines`) and Recording devices tab (picker, one filtered request per chunk); one commit since they ran in parallel on shared files (`633aac1`)
 
 ## Open questions
 - T8: a pick change re-runs the tab loader, including the installation fetch, because the series are not kept on the server. Plan: avoid the base refetch without a server-side cache (decide in T8; a shared cache would be a deployment change).
@@ -29,3 +30,5 @@ T6 (mast tab) and T7 (Recording devices tab) in parallel (implementer); then T8 
 - T2 choices (accepted): device sensors = sensors without an installation, whatever their role (as the plan's Assumptions say); picker items fetch with `installation` too (both M9 boreholes have GroundTemp01..03); picker units come from a fixed table (`SERIES_LABELS`; v2 metadata has no units); depth labels "-0.10 m" as v2; devices without measurements are left out; in installation mode the logger-change time is the first measurement within that installation.
 - v3 links v2's Bootstrap and style.css from /app/nuki/assets/ (no copies); move the files when v3 replaces v2. The profile slider's tooltip JS is in v2's `assets/profile.js` too.
 - T5 not checked in a browser: clientside drawing order (profile day marker after the time series copy), the double spinner. The trumpet in Full mode almost always shows the "needs a whole year" note (Full range ≤ 1 year). Control changes rebuild the tab content (slider and envelope reset; zoom is kept across Daily/Full).
+- T7 follow-up (T10 or later): let `show_tab` pass the station's devices and the last picked device into the request and the card layout; the picker is then filled at render time, the pick survives a logger change, and the loader skip goes away. Today: picking A, B, A refetches A; the picker lists all devices even with a single logger.
+- Mast heading/picker prefix is just "Mast" (fine with one mast per station; ambiguous with two).
