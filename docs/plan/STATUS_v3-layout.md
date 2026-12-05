@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-layout.md](PLAN_v3-layout.md). Branch: `agent-v3-layout`.
 
 ## Now
-T10 (main session): review of the branch, browser check against the stub API, docs, full suite.
+T11 (you): trial against a real backend (dev compose), then decide on a release. All agent tasks are done.
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
@@ -14,6 +14,7 @@ T10 (main session): review of the branch, browser check against the stub API, do
 - T9 2026-12-05: station download card, v2 download reused; ran in parallel with T5 (`ec667b4`)
 - T6, T7 2026-12-05: mast/generic tab (`generic_lines`) and Recording devices tab (picker, one filtered request per chunk); one commit since they ran in parallel on shared files (`633aac1`)
 - T8 2026-12-05: comparison picker; the overlay row is built on the server from the picks only and composed with the stored figure in the browser (upload ~8 kB, answer ~42 kB per pick) (`2f33955`)
+- T10 2026-12-05: docs (`2538537`); independent review (7 findings) plus 2 browser-only wiring bugs found in headless Edge (no tab loaded), all fixed; wiring test emulating the renderer (`5fabac3`)
 
 ## Open questions
 
@@ -33,3 +34,5 @@ T10 (main session): review of the branch, browser check against the stub API, do
 - T7 follow-up (T10 or later): let `show_tab` pass the station's devices and the last picked device into the request and the card layout; the picker is then filled at render time, the pick survives a logger change, and the loader skip goes away. Today: picking A, B, A refetches A; the picker lists all devices even with a single logger.
 - Mast heading/picker prefix is just "Mast" (fine with one mast per station; ambiguous with two).
 - T8 open: a recomposition after a pick drops the profile day marker until the slider moves; a pick made during a load is overwritten by the load; the picker is empty while loading; one extra server round trip (no API request) per store change; the comparison legend is now inside the row (1.09 offset cut labels off).
+- Browser checks: headless Edge over CDP (a node script driving msedge with --remote-debugging-port) against the stub API preview found what unit tests can't (Dash renderer callback resolution). Not yet checked in a browser: switching tabs during a slow load (the gate's pending mark), late pick answers, pick errors.
+- A pick made in the instant before a controls change is replaced by the load's picks (consistent, documented in compare.py).
