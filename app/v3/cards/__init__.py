@@ -45,8 +45,9 @@ comparison picks). The data is ``None`` (nothing loaded) or ``{"key": tabs.cache
 
 The loading is shared, in ``v3.cards.data`` (read its docstring): one loader callback per page
 fetches the active tab's data when its key store holds another key than the tab's request
-(``tabs.FETCHERS`` picks the fetch function by kind), and asks every card module of the tab
-for its part. A card that draws from the tab's data adds to the interface above:
+(``tabs.FETCHERS`` picks the fetch function by kind; a clientside gate keeps a request that
+is being loaded already from reaching it), and asks every card module of the tab for its
+part. A card that draws from the tab's data adds to the interface above:
 
     store_part(loaded: data.Loaded) -> dict      (optional)
         The card's part of the tab store (JSON: figures as dicts, the zoom view, ...),

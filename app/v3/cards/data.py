@@ -10,18 +10,28 @@ The components (dict ids; "scope" is the tab's scope, so ``MATCH`` serves every 
 Outside the tab content (``v3.layout.tab_stores``, made anew for each station model; they
 outlive a switch of tabs):
 
-    store_id(scope)  {"card": "tab-store", ...}  the tab's data: None, or {"key", "fetch",
-                     "mode", "parts": {card name: that card's part}, "error"}
+    store_id(scope)  {"card": "tab-store", ...}  the tab's data: None, or {"key", "rev" (a new
+                     id per load: cards that keep a user setting, the profile day and the
+                     trumpet year, redraw only for a new load, not for a pick's patch),
+                     "fetch", "mode", "parts": {card name: that card's part}, "error"}
     key_id(scope)    {"card": "tab-key", ...}    small: {"key" (None after an error), "window"
                      (the zoom, for the Daily/Full switch), "loaded_window", "message",
-                     "heading", "info", "picks" (the comparison picks, T8)}: what the loader
-                     needs to decide whether to fetch, and the status to show again on a
-                     revisit, without sending the data store up
+                     "heading", "info", "picks" (the comparison picks, T8, by key:
+                     ``stored_picks``), "pending" (a load in flight, see "The gate")}: what
+                     the loader needs to decide whether to fetch, and the status to show
+                     again on a revisit, without sending the data store up
+    load_id(scope)   {"card": "tab-load", ...}   the request the loader loads, set by the
+                     gate (below). Outside the tab content on purpose: inside it, each new
+                     content made a new loader call (seen in the browser, despite
+                     prevent_initial_call), which replaces a load in flight and drops its
+                     answer
 
 Inside the tab content (``status(scope, request)``, placed at the top of the content by
 ``v3.callbacks`` for a tab that has a fetcher, ``v3.tabs.fetcher_of``):
 
     request_id(scope)        {"card": "tab-request", ...}  dcc.Store: the request (below)
+    gate_id(scope)           {"card": "tab-gate", ...}  dcc.Store: what the gate did (below);
+                             as an Output inside the content it gives the gate its initial call
     status_id(scope, part)   {"card": "tab-status", "part": "message" | "heading" | "info"}
 
 The request
@@ -40,11 +50,31 @@ initial (extra, label) of a fetcher that needs one (``"devices"``: the default d
 station model, the logger, the period or Daily/Full changes. Anything else that changes the
 request store's data (the device picker of T7, ``with_extra``) triggers a load too.
 
+The gate (clientside, ``GATE_JS``; ``gate`` is its Python reference)
+-------------------------------------------------------------------
+Input: the request store; first Output the gate store of the content (so it runs once per
+new tab content: its initial call, after
+show_tab, which waits for the period picker and the tabs; and whenever the request changes).
+State: the key store. It passes the request on to the load store (which triggers the loader)
+unless that request is being loaded already: the key store's "pending" names the key of the
+load in flight and when it started. A request with the key store's key passes unmarked (a
+revisit: the loader restores the status); any other request passes and marks itself
+pending; a request whose key is pending (for less than ``PENDING_SECONDS``, the gunicorn
+worker timeout) does not pass. Every answer of the loader clears the mark (a whole key store,
+or a patch: a revisit, or a request it does not load, ``remembered_device``): a newer call
+of the loader for the tab replaces one in flight, whose answer Dash then drops. A load that
+never answers (worker killed, network) leaves the mark until it expires.
+
+Why in the browser: switching tabs away and back while the tab loads rebuilds its content,
+whose request triggers again. Had it reached the loader, Dash would have dropped the result
+of the load in flight (a newer call of the same callback with the same ids replaces an
+executing one) and the second call would have refetched everything. Not called at all, the
+load in flight lands: its outputs are applied by id, and the new content has the same ids.
+
 The load (``load_tab``, plain function ``load_outputs``)
 --------------------------------------------------------
-Input: the request store (so it runs once per new tab content: its initial call, after
-show_tab, which waits for the period picker and the tabs; and whenever the request changes).
-State: the key store only (the data store is never sent to the server).
+Input: the load store (set by the gate; nothing when it has no request, as when the stores
+are made). State: the key store only (the data store is never sent to the server).
 
 - request["key"] == key store's "key": no request; the store stays, the status comes from
   the key store (a revisit of the tab with the same controls).
@@ -55,7 +85,8 @@ State: the key store only (the data store is never sent to the server).
   then also fetches the daily aggregates of the loaded range (as v2 does for its profile).
 - ApiError: the alert (``str(e)``), the heading names the problem; the store gets the key
   with no parts (the cards show their empty state) and the key store key None, so the next
-  visit tries again. Any other exception: logged, texts.UNEXPECTED.
+  visit tries again. Any other exception (also while building the status): logged,
+  texts.UNEXPECTED, the same outputs.
 
 The output order matters: the first output (the status message) is inside the tab content,
 so Dash resolves the MATCH callback to the active tab only (it resolves MATCH callbacks from
@@ -108,19 +139,24 @@ key, plus the row titles; autorange goes back to the loaded range. The card keep
 Comparison picks (T8, ``v3.cards.compare``; read its docstring for the whole design)
 -----------------------------------------------------------------------------------
 The picks of a tab ("Compare with…", at most 2 series values of the station model) are kept
-in its key store (``"picks"``), so they survive a switch of tabs and are cleared with the
-stores on a mast change. A request of a tab with a comparison card carries ``"compare"``: the
+in its key store (``"picks"``: {``picks_key(key)``: picks}, the picks drawn for the key store's
+key, read with ``stored_picks``; a late pick answer for another key writes under that key and
+is ignored), so they survive a switch of tabs and are cleared with the stores on a mast
+change. A request of a tab with a comparison card carries ``"compare"``: the
 series items the card may compare with ({"value", "label", "fetch"}, already limited to the
 selected logger, the card's own series left out; ``request(..., compare=...)``). The loader:
 
-- keeps the key store's picks that are still in the request's ``compare`` (a logger change
-  drops the others), also after an error;
+- keeps the key store's picks (``stored_picks``) that are still in the request's ``compare``
+  (a logger change drops the others), also after an error; picks made while the tab loads
+  (if any: the picker is disabled while the tab has no data drawn) are replaced by the
+  load's, and the picker then shows the load's;
 - after the tab's own fetch, if there are picks and the tab has data: ``fetch_comparison``,
   one filtered request per picked series per chunk (``Client.filtered_daily``/``filtered_raw``
   with the item's ``fetch``, the selected single logger added), for the same days (Daily) or
   raw window (Full) as the tab's data; joined per logger (``split_by_logger`` + ``join``) as
   the tab's own series; into ``Loaded.comparison`` (failure: ``Loaded.compare_error``, an
-  alert; the tab's own data is still drawn).
+  alert; the tab's own data is still drawn; also for a series whose sensor name a filtered
+  request cannot carry, ValueError).
 
 A pick change does not go through the loader (no request for the tab's own data): see
 ``v3.cards.compare``. The Full zoom refetches the picks too: ``fetch_window`` adds one filtered
@@ -130,6 +166,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import json
 import logging
 import time
 import uuid
@@ -150,7 +187,10 @@ logger = logging.getLogger("nuki.v3")
 STORE = "tab-store"
 KEY = "tab-key"
 REQUEST = "tab-request"
+LOAD = "tab-load"
+GATE = "tab-gate"
 STATUS = "tab-status"
+PENDING_SECONDS = 120       # a load in flight older than this is ignored (gunicorn --timeout 120)
 
 
 def store_id(scope) -> dict:
@@ -163,6 +203,14 @@ def key_id(scope) -> dict:
 
 def request_id(scope) -> dict:
     return {"card": REQUEST, "scope": scope}
+
+
+def load_id(scope) -> dict:
+    return {"card": LOAD, "scope": scope}
+
+
+def gate_id(scope) -> dict:
+    return {"card": GATE, "scope": scope}
 
 
 def status_id(scope, part: str) -> dict:
@@ -226,9 +274,11 @@ def default_device(model, logger_value) -> str | None:
 
 def device_extra(model, device_value, default: bool = False) -> dict:
     """The request's extra of a device: {"key" and "device" the logger value, "sensor_names"
-    of its device sensors with data (station_model), "default" picked by default_device}."""
+    of its device sensors with data (station_model) that a filtered request can carry
+    (``api_client.filterable``), "default" picked by default_device}."""
     device = next((d for d in (model or {}).get("devices") or [] if d.get("value") == device_value), None)
-    names = [s["name"] for s in (device or {}).get("sensors") or [] if s.get("name") and s.get("timeseries")]
+    names = [s["name"] for s in (device or {}).get("sensors") or []
+             if api_client.filterable(s.get("name")) and s.get("timeseries")]
     return {"key": device_value, "device": device_value, "sensor_names": list(dict.fromkeys(names)),
             "default": default}
 
@@ -258,6 +308,7 @@ def status(scope: str, req: dict):
     """The request store and the status (alert, heading, info line) at the top of a tab."""
     return html.Div([
         dcc.Store(id=request_id(scope), data=req),
+        dcc.Store(id=gate_id(scope)),          # what the gate did ("load", "pending", ...)
         dcc.Loading([html.Div(id=status_id(scope, "message")),
                      html.H3(id=status_id(scope, "heading"), className="nuki-heading nuki-v3-heading"),
                      html.Div(id=status_id(scope, "info"), className="nuki-info")],
@@ -411,12 +462,18 @@ def device_name(req: Request, value) -> str:
 
 def fetch_devices(client, req: Request, need_daily: bool) -> Loaded:
     """The ``"devices"`` fetcher (see the module docstring). Raises RequestProblem (no device,
-    no device sensors: no request) and ApiError."""
+    no device sensors or none a filtered request can carry: no request) and ApiError."""
     extra = req.extra if isinstance(req.extra, dict) else {}
     if not extra.get("device"):
         raise RequestProblem(texts.DEVICES_NONE, "info")
     if not extra.get("sensor_names"):
         raise RequestProblem(texts.DEVICE_NO_SENSORS.format(device=device_name(req, extra["device"])), "info")
+    try:        # the filter is checked before any request (a sensor name with a comma)
+        api_client.filtered_params(req.station, extra["sensor_names"], logger_value=extra["device"])
+    except ValueError as e:
+        logger.warning("v3 devices %s: %s", extra["device"], e)
+        raise RequestProblem(texts.DEVICE_NO_SENSORS.format(device=device_name(req, extra["device"])),
+                             "info") from e
     return _load(client, req, need_daily, "devices")
 
 
@@ -482,6 +539,19 @@ def kept_picks(picks, req: dict | None) -> list:
     return out[:timeseries.MAX_COMPARE]
 
 
+def picks_key(key) -> str:
+    """The key store's "picks" entry of a tab store key (None after an error)."""
+    return json.dumps(key, separators=(",", ":"))
+
+
+def stored_picks(key_state: dict | None) -> list:
+    """The picks of the key store for its own key (see the module docstring), [] without."""
+    picks = (key_state or {}).get("picks")
+    if isinstance(picks, dict):
+        return list(picks.get(picks_key((key_state or {}).get("key"))) or [])
+    return list(picks or [])
+
+
 def _pick_fetch(item: dict, logger_value) -> dict:
     """The keyword arguments of Client.filtered_daily/raw of a comparison item: the item's
     ``fetch``, narrowed to the selected single logger (``logger_value``, None: All loggers)."""
@@ -521,8 +591,8 @@ def fetch_comparison(client, items: list, kind: str, lo, hi, logger_value, model
 def load_comparison(client, loaded: Loaded, picks: list) -> None:
     """Fills ``loaded.picks``, ``comparison`` (and ``parts``) for the picks, through
     ``fetch_comparison`` for the load's days (Daily) or raw window (Full); no request
-    without picks or without data of the tab's own. An ApiError goes into
-    ``loaded.compare_error``."""
+    without picks or without data of the tab's own. An ApiError (or a ValueError: a sensor
+    name a filtered request cannot carry) goes into ``loaded.compare_error``."""
     req = loaded.req
     loaded.picks = list(picks)
     if not picks or not loaded.series:
@@ -538,6 +608,9 @@ def load_comparison(client, loaded: Loaded, picks: list) -> None:
         loaded.parts.extend(parts)
     except api_client.ApiError as e:        # the client logged it
         loaded.compare_error = str(e)
+    except ValueError as e:                 # api_client.filtered_params: no request made
+        logger.warning("v3 comparison %s: %s", picks, e)
+        loaded.compare_error = texts.FILTER_UNSUPPORTED
 
 
 # ---- texts of the status ------------------------------------------------------------------------
@@ -587,34 +660,47 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
     if req and key_state and key_state.get("key") is not None and key_state["key"] == req.get("key"):
         restore = Patch()           # a revisit: the zoom is the loaded one again
         restore["window"] = key_state.get("loaded_window")
+        restore["pending"] = None   # a load this call replaced (Dash drops its answer) is over
         return (key_state.get("message"), key_state.get("heading"), key_state.get("info"),
                 no_update, restore)
     if remembered_device(req, key_state):       # the device card's picker changes the request
-        return (no_update,) * 5
+        unmark = Patch()        # this request is not loaded: not pending (see "The gate")
+        unmark["pending"] = None
+        return no_update, no_update, no_update, no_update, unmark
     key = (req or {}).get("key")
-    picks = kept_picks((key_state or {}).get("picks"), req)
+    picks = kept_picks(stored_picks(key_state), req)
     try:
         r = parse_request(req, key_state)
     except RequestProblem as e:
-        return _alert(str(e), e.color), None, None, {"key": key, "parts": {}}, {"key": None, "picks": picks}
+        return (_alert(str(e), e.color), None, None, {"key": key, "rev": _rev(), "parts": {}},
+                {"key": None, "picks": {picks_key(None): picks}})
     modules = [card_of(name) for name in r.cards]
+    t0 = time.perf_counter()
     try:
         fetch = FETCHERS[req.get("fetch") or "installation"]
-        t0 = time.perf_counter()
         loaded = fetch(client, r, any(getattr(m, "NEEDS_DAILY", False) for m in modules))
         load_comparison(client, loaded, picks)
         parts = card_parts(loaded, modules)
+        return _loaded_outputs(r, req, key, loaded, parts, t0)
     except RequestProblem as e:             # nothing to load (no request made): a note
         message = _alert(str(e), e.color)
         heading = v2_callbacks.heading(what(r), r.start, r.end, v2_texts.HEADING_NO_DATA)
-        return (message, heading, None, {"key": key, "fetch": req.get("fetch"), "parts": {}},
+        return (message, heading, None, {"key": key, "rev": _rev(), "fetch": req.get("fetch"), "parts": {}},
                 {"key": key, "window": None, "loaded_window": None, "message": message, "heading": heading,
-                 "info": None, "picks": picks})
+                 "info": None, "picks": {picks_key(key): picks}})
     except api_client.ApiError as e:        # the client logged it
         return failed(r, str(e), str(e), key, picks)
     except Exception:       # a bug or an unexpected payload: message, log, page stays usable
         logger.exception("v3 load %s %s %s..%s (%s) failed", r.scope, r.logger_value, r.start, r.end, r.mode)
         return failed(r, v2_texts.UNEXPECTED, v2_texts.UNEXPECTED, key, picks)
+
+
+def _rev() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+def _loaded_outputs(r: Request, req: dict, key, loaded: Loaded, parts: dict, t0: float):
+    """The loader's outputs of a load (``load_outputs``)."""
     bins = [p.get("bin_seconds") for p in parts.values() if isinstance(p, dict) and p.get("bin_seconds")]
     title = what(r, loaded.loggers if r.logger is None else None)
     times = loaded.mode == "full" and loaded.window is not None
@@ -635,22 +721,65 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
                 r.logger_value, loaded.mode, r.start, r.end, n_requests,
                 sum(res.wall_seconds for _, res in loaded.parts), sum(res.bytes for _, res in loaded.parts),
                 time.perf_counter() - t0)
-    store = {"key": key, "fetch": req.get("fetch"), "mode": loaded.mode, "parts": parts}
+    store = {"key": key, "rev": loaded.revision or _rev(), "fetch": req.get("fetch"), "mode": loaded.mode,
+             "parts": parts}
     window = _iso(loaded.window)
     key_data = {"key": key, "window": window, "loaded_window": window,
-                "message": message, "heading": heading, "info": info, "picks": loaded.picks}
+                "message": message, "heading": heading, "info": info, "picks": {picks_key(key): loaded.picks}}
     return message, heading, info, store, key_data
 
 
 def failed(r: Request, message: str, reason: str, key, picks=()):
     """The loader's outputs when nothing could be loaded (the picks are kept)."""
     heading = v2_callbacks.heading(what(r), r.start, r.end, v2_texts.HEADING_FAILED.format(reason=reason))
-    return (_alert(message, "danger"), heading, None, {"key": key, "parts": {}, "error": message},
-            {"key": None, "picks": list(picks)})
+    return (_alert(message, "danger"), heading, None, {"key": key, "rev": _rev(), "parts": {}, "error": message},
+            {"key": None, "picks": {picks_key(None): list(picks)}})
+
+
+# ---- the gate (clientside; see the module docstring) --------------------------------------------
+
+def gate(req, key_state, now_ms: float):
+    """(load store data, key store data) of the gate for ``req`` and the key store at
+    ``now_ms`` (ms since the epoch): the Python reference of ``GATE_JS`` (no_update: unchanged)."""
+    if not req:
+        return req, no_update
+    key = json.dumps(req.get("key"))
+    if key_state and key_state.get("key") is not None and json.dumps(key_state["key"]) == key:
+        return req, no_update           # a revisit: the loader restores the status
+    pending = (key_state or {}).get("pending") or {}
+    if pending.get("key") == key and now_ms - (pending.get("t") or 0) < PENDING_SECONDS * 1000:
+        return no_update, no_update     # that load is in flight: its answer will land
+    return req, dict(key_state or {}, pending={"key": key, "t": now_ms})
+
+
+GATE_JS = """function (req, ks) {
+  var dc = window.dash_clientside;
+  if (!req) { return ['none', req, dc.no_update]; }
+  var key = JSON.stringify(req.key);
+  if (ks && ks.key !== null && ks.key !== undefined && JSON.stringify(ks.key) === key) {
+    return ['revisit', req, dc.no_update];
+  }
+  var now = Date.now();
+  var p = (ks && ks.pending) || {};
+  if (p.key === key && now - (p.t || 0) < %d) { return ['pending', dc.no_update, dc.no_update]; }
+  return ['load', req, Object.assign({}, ks || {}, {pending: {key: key, t: now}})];
+}""" % (PENDING_SECONDS * 1000)
 
 
 def register(app, page, card_of):
-    """Register the loader on the v3 Dash instance (once; ``card_of``: v3.tabs.card)."""
+    """Register the gate and the loader on the v3 Dash instance (once; ``card_of``:
+    v3.tabs.card)."""
+    app.clientside_callback(
+        GATE_JS,
+        # first: inside the tab content, so each new content makes its initial call (Dash
+        # makes initial calls for the Outputs of a new layout chunk, not for its Inputs)
+        Output(gate_id(MATCH), "data"),
+        Output(load_id(MATCH), "data"),
+        Output(key_id(MATCH), "data", allow_duplicate=True),
+        Input(request_id(MATCH), "data"),
+        State(key_id(MATCH), "data"),
+        prevent_initial_call="initial_duplicate",
+    )
 
     @app.callback(
         Output(status_id(MATCH, "message"), "children"),     # first: inside the tab content
@@ -658,26 +787,47 @@ def register(app, page, card_of):
         Output(status_id(MATCH, "info"), "children"),
         Output(store_id(MATCH), "data"),
         Output(key_id(MATCH), "data"),
-        Input(request_id(MATCH), "data"),
+        Input(load_id(MATCH), "data"),
         State(key_id(MATCH), "data"),
+        prevent_initial_call=True,
     )
     def load_tab(req, key_state):
+        if req is None:         # the load store was made (a new station): nothing to load yet
+            return (no_update,) * 5
         return load_outputs(page.client, req, key_state, card_of)
 
 
 # ---- the clientside drawing of a card from the store --------------------------------------------
 
-def copy_js(card: str, body: str) -> str:
+def copy_js(card: str, body: str, once: int = 0) -> str:
     """A clientside function (store, request) -> outputs: ``body`` (JS) runs with ``part`` =
     the store's part of ``card`` when the store holds the request's data (else null),
     ``loading`` = true while it does not (another selection's data, or none yet), and
-    ``dc`` = window.dash_clientside."""
-    return ("function (store, req) {\n"
-            "  var dc = window.dash_clientside;\n"
-            "  var fresh = !!(store && req && JSON.stringify(store.key) === JSON.stringify(req.key));\n"
-            f"  var part = fresh && store.parts ? (store.parts[{card!r}] || null) : null;\n"
-            "  var loading = !fresh;\n"
+    ``dc`` = window.dash_clientside.
+
+    ``once`` (the number of outputs of ``body``): a card that keeps a user setting (the
+    profile day, the trumpet year) draws each load once. The function then takes a third
+    argument, State of the card's "drawn" store, and returns one more output, that store:
+    the store's "rev" it drew. A store change with the same rev (a pick's patch of the tab
+    store) returns no_update everywhere."""
+    head = "function (store, req, drawn) {\n" if once else "function (store, req) {\n"
+    js = (head +
+          "  var dc = window.dash_clientside;\n"
+          "  var fresh = !!(store && req && JSON.stringify(store.key) === JSON.stringify(req.key));\n"
+          f"  var part = fresh && store.parts ? (store.parts[{card!r}] || null) : null;\n"
+          "  var loading = !fresh;\n")
+    if not once:
+        return js + f"{body}\n" + "}"
+    return (js +
+            "  var rev = fresh && store.rev ? store.rev : null;\n"
+            "  if (rev !== null && rev === drawn) {\n"
+            f"    var keep = []; for (var i = 0; i < {once + 1}; i++) {{ keep.push(dc.no_update); }}\n"
+            "    return keep;\n"
+            "  }\n"
+            "  var out = (function () {\n"
             f"{body}\n"
+            "  })();\n"
+            "  return out.concat([rev]);\n"
             "}")
 
 

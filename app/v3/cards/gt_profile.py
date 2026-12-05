@@ -16,8 +16,12 @@ function ``dash_clientside.nuki.profile`` (app/v2/assets/profile.js, linked by
 day's profile and patches the time series card's shapes (the day marker plus the logger
 change lines), so this card expects the gt_timeseries card in the same tab.
 
+The copy runs once per load (``data.copy_js(..., once=...)``: the tab store's "rev" drawn is
+kept in the card's "drawn" store), so a comparison pick, which patches the tab store, does
+not move the slider back to the last day.
+
 Ids (``card_id(NAME, scope, part)``): "note", "body", "day" (slider), "envelope", "label",
-"graph", "store" (dcc.Store: the profile store).
+"graph", "store" (dcc.Store: the profile store), "drawn" (dcc.Store: the load drawn).
 """
 from __future__ import annotations
 
@@ -54,6 +58,7 @@ def layout(scope: str, tab: TabContext | None = None):
     return dbc.Card(dbc.CardBody([
         html.Div(texts.CARD_TITLES[NAME], className="nuki-card-title"),
         dcc.Store(id=card_id(NAME, scope, "store")),
+        dcc.Store(id=card_id(NAME, scope, "drawn")),        # the tab store "rev" drawn
         html.Div(texts.CARD_LOADING, id=card_id(NAME, scope, "note"), className="nuki-profile-note"),
         html.Div([
             dbc.Row([
@@ -116,7 +121,7 @@ DRAW_JS = """function (day, envelope, store) {
 
 def register(app, page) -> None:
     app.clientside_callback(
-        data.copy_js(NAME, _copy_body()),
+        data.copy_js(NAME, _copy_body(), once=7),       # once per load: a pick keeps the setting
         Output(card_id(NAME, MATCH, "day"), "min"),
         Output(card_id(NAME, MATCH, "day"), "max"),
         Output(card_id(NAME, MATCH, "day"), "marks"),
@@ -124,8 +129,10 @@ def register(app, page) -> None:
         Output(card_id(NAME, MATCH, "body"), "style"),
         Output(card_id(NAME, MATCH, "note"), "children"),
         Output(card_id(NAME, MATCH, "store"), "data"),
+        Output(card_id(NAME, MATCH, "drawn"), "data"),
         Input(data.store_id(MATCH), "data"),
         State(data.request_id(MATCH), "data"),
+        State(card_id(NAME, MATCH, "drawn"), "data"),
     )
     # v2's drawing (assets/profile.js): the profile of the day, its label, the day marker on
     # the time series card

@@ -127,6 +127,21 @@ class StationModelTest(V3ClientCase):
         self.assertEqual(battery["fetch"], {"station": M9, "installation": None, "sensor_names": ["BatteryVoltage"],
                                             "timeseries_name": "BatteryVoltage", "logger": CAMPBELL_M9})
 
+    def test_comma_names_not_offered(self):
+        """a sensor name with a comma (sensor_name__in cannot carry it): no picker item for it, the sensor stays in the model; filterable() says why"""
+        meta = copy.deepcopy(self.client.metadata_v2(M9))
+        for s in meta["sensors"]:
+            if s.get("name") == "Weather Sensor":
+                s["name"] = "Weather, Sensor"
+        m = api_client.station_model(meta, M9)
+        self.assertFalse(any("Weather" in it["value"] for it in m["series"]))
+        self.assertIn("Mast · Inclination X (°)", [it["label"] for it in m["series"]])
+        mast = next(i for i in m["installations"] if i["identifier"] == MAST_M9)
+        self.assertIn("Weather, Sensor", [s["name"] for s in mast["sensors"]])
+        self.assertTrue(api_client.filterable("Weather Sensor"))
+        self.assertFalse(api_client.filterable("Weather, Sensor"))
+        self.assertFalse(api_client.filterable(None))
+
     def test_json_and_cache(self):
         """the model is plain JSON data, built from the cached v2 metadata (no second request)"""
         m = self.model()

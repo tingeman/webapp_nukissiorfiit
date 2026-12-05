@@ -7,9 +7,9 @@ Component ids (string ids are the page's; the cards' ids are dicts, see v3/cards
     url              page location; its first render loads the mast catalogue
     masts            dcc.Store: the mast list, a mast with its "loggers" once chosen (as v2)
     model            dcc.Store: the chosen mast's station model (api_client.station_model)
-    tab-stores       holds two dcc.Stores per tab, ids tabs.store_id(scope) and
-                     tabs.key_id(scope), made anew for each station model (the per-tab data
-                     cache, v3/cards/data.py)
+    tab-stores       holds three dcc.Stores per tab, ids tabs.store_id(scope),
+                     tabs.key_id(scope) and cards.data.load_id(scope), made anew for each
+                     station model (the per-tab data cache, v3/cards/data.py)
     tab-stores-rev   dcc.Store: set with tab-stores (the station), so the tab content is
                      built after the new stores exist
     banner           the "under construction" note, with a link to the current page
@@ -30,6 +30,7 @@ from dash import dcc, html
 from v2 import layout as v2_layout
 
 from . import tabs, texts
+from .cards import data
 
 
 def banner(current_url: str):
@@ -41,8 +42,11 @@ def tab_section():
     return dbc.Card(dbc.CardBody([
         dcc.Tabs(id="tabs", value=None, children=[], className="nuki-v3-tabs"),
         html.Div(id="tabs-note", className="nuki-info mt-2"),
+        # the spinner for building the tab content only: Dash's Loading also reacts to its
+        # descendants' callbacks, which would blank the whole tab during a load, a pick or a
+        # zoom (they have their own spinners: the tab status, the graphs)
         dcc.Loading(html.Div(texts.TABS_EMPTY, id="tab-content", className="nuki-v3-tab-content mt-3"),
-                    type="circle", delay_show=300),
+                    type="circle", delay_show=300, target_components={"tab-content": "children"}),
     ]), className="nuki-card mb-3")
 
 
@@ -95,11 +99,12 @@ def tab_content(model, scope, logger_value, status=None):
 
 
 def tab_stores(model):
-    """Two empty stores per tab of the station model: its data store (tabs.store_id) and its
-    key store (tabs.key_id), see v3/cards/data.py."""
+    """Three empty stores per tab of the station model: its data store (tabs.store_id), its
+    key store (tabs.key_id) and its load store (data.load_id), see v3/cards/data.py."""
     return [store for it in tabs.tab_items(model, None)
             for store in (dcc.Store(id=tabs.store_id(it["scope"]), data=None),
-                          dcc.Store(id=tabs.key_id(it["scope"]), data=None))]
+                          dcc.Store(id=tabs.key_id(it["scope"]), data=None),
+                          dcc.Store(id=data.load_id(it["scope"]), data=None))]
 
 
 def build(current_url: str):

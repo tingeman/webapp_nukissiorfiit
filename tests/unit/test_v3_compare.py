@@ -17,6 +17,7 @@ import plotly.graph_objects as go
 from support import config  # noqa: F401  (sets up sys.path and the settings)
 
 from v2 import api_client, figures  # noqa: E402
+from v3 import texts  # noqa: E402
 from v3.cards import compare, data, generic_lines, gt_timeseries  # noqa: E402
 from v3.plots import timeseries  # noqa: E402
 
@@ -69,27 +70,42 @@ class CompareCase(BoreholeCase):
         return req, r
 
     def drawn(self, scope, card):
-        """The card's copy callback in Python (data.copy_js + compare.copy_body): (figure,
-        view, picker value) as the browser draws them from the tab store."""
+        """The card's copy callback in Python (data.copy_js + compare.copy_body, for a store
+        that holds the request's data): (figure, view, picker value) as the browser draws them
+        from the tab store."""
         store = self.stores[scope]
         part = store["parts"][card]
-        ov = part.get("compare")
-        if not ov or not part.get("view") or ov["key"] != store["key"]:
-            return part["figure"], part["view"], part.get("picks") or []
-        view = dict(part["view"], keys=part["view"]["keys"] + ov["keys"], rows=part["view"]["rows"] + ov["rows"],
-                    compare=ov["items"])
-        return timeseries.compose(part["figure"], ov), view, part.get("picks") or []
+        mine = lambda s: s if s and s.get("key") == store["key"] else None  # noqa: E731
+        slot = mine(part.get("pick")) or mine(part.get("compare"))
+        picks = list(slot.get("picks") or []) if slot else list(part.get("picks") or [])
+        if not part.get("view"):
+            return part["figure"], None, picks
+        view = dict(part["view"], picks=picks)
+        if not slot or not slot.get("traces"):
+            fig = part["figure"]
+            if slot and slot.get("revision"):
+                fig = dict(fig, layout=dict(fig["layout"], uirevision=slot["revision"]))
+            return fig, view, picks
+        view.update(keys=part["view"]["keys"] + slot["keys"], rows=part["view"]["rows"] + slot["rows"],
+                    compare=slot["items"])
+        return timeseries.compose(part["figure"], slot), view, picks
 
-    def pick(self, scope, card, value):
-        """The pick callback (``pick_<card>``) with the picker's new value; applies the store
-        patches as the browser does. Returns the response."""
+    def pick(self, scope, card, value, view=False, req=None, key_state=False):
+        """The pick callback (``pick_<card>``) with the picker's new value (``view``: the
+        card's view store, default the drawn one; ``req``, ``key_state``: the request and the
+        key store it gets, default the current ones: other values make a late answer to an
+        earlier pick); applies the store patches to the current stores as the browser does.
+        Returns the response."""
         cid = lambda part: {"card": card, "scope": scope, "part": part}  # noqa: E731
-        _fig, view, _ = self.drawn(scope, card)
+        if view is False:
+            _fig, view, _ = self.drawn(scope, card)
         outs = [(cid(compare.PICKER), "options"), (data.store_id(scope), "data"), (data.key_id(scope), "data")]
         outs += [(data.status_id(scope, p), "children") for p in ("message", "heading", "info")]
+        outs += [(cid(compare.PICKER), "value")]
         r = self.post(f"pick_{card}", outs, [(cid(compare.PICKER), "value", value)],
-                      state=[(data.request_id(scope), "data", self.requests_[scope]),
-                             (data.key_id(scope), "data", self.key_state.get(scope)),
+                      state=[(data.request_id(scope), "data", req or self.requests_[scope]),
+                             (data.key_id(scope), "data",
+                              self.key_state.get(scope) if key_state is False else key_state),
                              (cid("view"), "data", view)])
         store = r.get(sid(data.store_id(scope)), {}).get("data")
         if store is not None:
@@ -98,6 +114,9 @@ class CompareCase(BoreholeCase):
         if key is not None:
             self.key_state[scope] = apply_patch(self.key_state.get(scope) or {}, key) if is_patch(key) else key
         return r
+
+    def picker_value(self, r, scope, card):
+        return r.get(sid({"card": card, "scope": scope, "part": compare.PICKER}), {}).get("value")
 
     def options(self, r, scope, card):
         return r[sid({"card": card, "scope": scope, "part": compare.PICKER})]["options"]
@@ -167,7 +186,7 @@ class OptionsTest(CompareCase):
         self.assertFalse(any(o["disabled"] for o in self.options(r, BH, GT)))
         # more than 2 sent anyway: only the first 2 are kept
         r = self.pick(BH, GT, [AIR, BAT_TEKBOX, BH2_GT1])
-        self.assertEqual(self.key_state[BH]["picks"], [AIR, BAT_TEKBOX])
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [AIR, BAT_TEKBOX])
 
 
 class PickTest(CompareCase):
@@ -200,7 +219,7 @@ class PickTest(CompareCase):
         self.assertEqual((p.get("installation"), p["sensor_name__in"], p["timeseries_name"]),
                          (MAST_M9, "Weather Sensor", "AirTemp"))
         self.assertTrue(all("deveui" not in p and "serial" not in p for p in reqs))
-        self.assertEqual(self.key_state[BH]["picks"], [AIR])
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [AIR])
         self.assertIsNone(r[sid(data.status_id(BH, "message"))]["children"])
         fig, view, picks = self.drawn(BH, GT)
         self.assertEqual(picks, [AIR])
@@ -237,7 +256,7 @@ class PickTest(CompareCase):
         self.assertEqual(len(self.measurements()), before)
         fig, _view, picks = self.drawn(BH, GT)
         self.assertNotIn("row:compare", row_names(fig))
-        self.assertEqual((picks, self.key_state[BH]["picks"]), ([], []))
+        self.assertEqual((picks, data.stored_picks(self.key_state[BH])), ([], []))
 
     def test_two_units_right_axis(self):
         """2 picks of different units: the second on a right-hand axis of the comparison row; the legend inside the row"""
@@ -306,7 +325,7 @@ class FollowTest(CompareCase):
         n = len(self.measurements())
         self.open(model, BH)
         self.assertEqual(len(self.measurements()), n)
-        self.assertEqual(self.key_state[BH]["picks"], [AIR])
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [AIR])
         fig, _view, picks = self.drawn(BH, GT)
         self.assertEqual(picks, [AIR])
         self.assertEqual(row_names(fig)[-1], "row:compare")
@@ -328,7 +347,7 @@ class FollowTest(CompareCase):
         self.pick(BH, GT, [AIR, BH2_GT1])
         n = len(self.filtered())
         self.open(model, BH, logger=TEKBOX_M9, period=TEKBOX_DAYS)
-        self.assertEqual(self.key_state[BH]["picks"], [AIR])
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [AIR])
         new = self.filtered()[n:]
         self.assertEqual(len(new), 1)
         self.assertEqual((new[0]["sensor_name__in"], new[0].get("deveui")), ("Weather Sensor", "feedbeefcafe0001"))
@@ -344,7 +363,131 @@ class FollowTest(CompareCase):
         self.server.force = None
         self.assertIn("could not be loaded", str(r[sid(data.status_id(BH, "message"))]["children"]))
         self.assertIsNone(self.part(BH, GT)["compare"])
-        self.assertEqual(self.key_state[BH].get("picks"), [])
+        self.assertIsNone(self.part(BH, GT)["pick"])
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [])
+        # the picker goes back to what is drawn (nothing)
+        self.assertEqual(r[sid({"card": GT, "scope": BH, "part": compare.PICKER})]["value"], [])
+        self.assertEqual(self.drawn(BH, GT)[2], [])
+
+
+class RaceTest(CompareCase):
+    """Picks and loads that cross (PLAN_v3-layout.md T10 review): the picker always shows what
+    is drawn; a late answer never lands on another selection."""
+
+    def test_late_pick_after_load(self):
+        """a pick answered after a controls change has loaded: its overlay (old key) is not drawn, the picker shows the load's picks (none), the key store keeps the load's picks; the picker's echo makes no request"""
+        model = self.model()
+        old_req, _ = self.open(model, BH)
+        _fig, old_view, _ = self.drawn(BH, GT)
+        old_keys = copy.deepcopy(self.key_state[BH])
+        self.open(model, BH, period=TEKBOX_DAYS)        # the controls change, the load lands first
+        new_key = self.stores[BH]["key"]
+        r = self.pick(BH, GT, [AIR], view=old_view, req=old_req, key_state=old_keys)    # the late answer
+        self.assertTrue(is_patch(r[sid(data.store_id(BH))]["data"]))
+        self.assertEqual(self.part(BH, GT)["pick"]["key"], old_req["key"])
+        fig, view, picks = self.drawn(BH, GT)
+        self.assertEqual(picks, [])
+        self.assertNotIn("row:compare", row_names(fig))
+        self.assertEqual((view["key"], view["picks"]), (new_key, []))
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [])
+        n = len(self.measurements())
+        r = self.pick(BH, GT, picks)                    # the copy callback's echo into the picker
+        self.assertEqual(len(self.measurements()), n)
+        self.assertNotIn(sid(data.store_id(BH)), r)
+        self.assertNotIn(sid(data.key_id(BH)), r)
+
+    def test_pick_before_load_answer(self):
+        """a pick answered before a load that started earlier: the load replaces it, and the picker, the drawing and the key store agree (the load's picks)"""
+        model = self.model()
+        self.open(model, BH)
+        before = copy.deepcopy(self.key_state[BH])
+        req = self.request_of(self.show(model, BH, period=TEKBOX_DAYS), BH)
+        self.requests_[BH] = req
+        go = self.gate(req, BH)                         # the load starts with the key store before the pick
+        old_req = dict(req, key=before["key"], start=PERIOD[0], end=PERIOD[1])
+        self.pick(BH, GT, [AIR], req=old_req)           # the pick of the old tab content lands first
+        self.key_state[BH] = dict(before, pending=self.key_state[BH].get("pending"))
+        self.run_loader(go, BH)
+        fig, view, picks = self.drawn(BH, GT)
+        self.assertEqual((picks, view["picks"], data.stored_picks(self.key_state[BH])), ([], [], []))
+        self.assertNotIn("row:compare", row_names(fig))
+
+    def test_pick_while_not_drawn(self):
+        """the picker starts disabled (enabled once the tab's data is drawn); a pick without the tab's data drawn is only remembered, no request"""
+        model = self.model()
+        content = self.show(model, BH)
+        self.assertTrue(self.picker_in(content, BH, GT)["disabled"])
+        self.open(model, BH)
+        r = self.pick(BH, GT, [AIR], view=None)
+        self.assertEqual(self.filtered(), [])
+        self.assertNotIn(sid(data.store_id(BH)), r)
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [AIR])
+
+    def test_key_store_follows_drawn(self):
+        """picks equal to the drawn ones but not to the key store's: the key store is set to them, no request"""
+        model = self.model()
+        self.open(model, BH)
+        key = data.picks_key(self.key_state[BH]["key"])
+        self.key_state[BH]["picks"][key] = [AIR]
+        n = len(self.measurements())
+        r = self.pick(BH, GT, [])
+        self.assertEqual(len(self.measurements()), n)
+        self.assertNotIn(sid(data.store_id(BH)), r)
+        self.assertEqual(data.stored_picks(self.key_state[BH]), [])
+
+    def test_profile_and_trumpet_keep_setting(self):
+        """a pick patches the tab store without a new load id ("rev"), so the profile and trumpet copies (drawn once per load) keep the day and the year"""
+        model = self.model()
+        self.open(model, BH)
+        rev = self.stores[BH]["rev"]
+        self.assertTrue(rev)
+        r = self.pick(BH, GT, [AIR])
+        patch = r[sid(data.store_id(BH))]["data"]
+        self.assertTrue(all(op["location"][:2] == ["parts", GT] for op in patch["operations"]))
+        self.assertEqual(self.stores[BH]["rev"], rev)
+        self.open(model, BH, period=TEKBOX_DAYS)
+        self.assertNotEqual(self.stores[BH]["rev"], rev)
+        deps = self.http.get("/app/nuki/v3/_dash-dependencies").get_json()
+        for card in ("gt_profile", "trumpet"):
+            copy_ = next(d for d in deps if d.get("clientside_function") and '"card":"tab-store"' in
+                         " ".join(i["id"] for i in d["inputs"]) and f'"card":"{card}"' in d["output"])
+            self.assertIn(f'"card":"{card}","part":"drawn"', copy_["output"])
+            self.assertIn({"id": f'{{"card":"{card}","part":"drawn","scope":["MATCH"]}}', "property": "data"},
+                          copy_["state"])
+        self.assertIn("rev === drawn", data.copy_js("x", "return [1];", once=1))
+
+
+class CommaTest(CompareCase):
+    """Sensor names with a comma cannot go into sensor_name__in (api_client.filtered_params)."""
+
+    def comma_item(self):
+        return {"value": "installation:X|Wind, gust|WindSpeed", "label": "Mast · Wind",
+                "fetch": {"station": M9, "installation": MAST_M9, "sensor_names": ["Wind, gust"],
+                          "timeseries_name": "WindSpeed", "logger": None}}
+
+    def test_pick_comma_name(self):
+        """a pick of such a series (were it offered): an alert, no request, no server error; the picker goes back to what is drawn"""
+        model = self.model()
+        req, _ = self.open(model, BH)
+        req = dict(req, compare=req["compare"] + [self.comma_item()])
+        n = len(self.measurements())
+        r = self.pick(BH, GT, [self.comma_item()["value"]], req=req)
+        self.assertEqual(len(self.measurements()), n)
+        self.assertIn(texts.FILTER_UNSUPPORTED, str(r[sid(data.status_id(BH, "message"))]["children"]))
+        self.assertEqual(self.picker_value(r, BH, GT), [])
+
+    def test_load_comparison_comma_name(self):
+        """the loader with such a pick: the comparison error, the tab's own data still drawn, no request for it"""
+        model = self.model()
+        req = self.request_of(self.show(model, BH), BH)
+        item = self.comma_item()
+        req = dict(req, compare=req["compare"] + [item])
+        self.requests_[BH] = req
+        self.key_state[BH] = {"key": None, "picks": {data.picks_key(None): [item["value"]]}}
+        r = self.load(req, BH)
+        self.assertEqual(self.filtered(), [])
+        self.assertIn(texts.FILTER_UNSUPPORTED, str(r[sid(data.status_id(BH, "message"))]["children"]))
+        self.assertTrue(self.part(BH, GT)["view"])
 
 
 class FullTest(CompareCase):
@@ -359,7 +502,7 @@ class FullTest(CompareCase):
         self.assertEqual(len(raw), 1)
         self.assertEqual(self.filtered("daily"), [])
         self.assertEqual(raw[0].get("deveui"), "feedbeefcafe0001")
-        ov = self.part(BH, GT)["compare"]
+        ov = self.part(BH, GT)["pick"]
         self.assertTrue(any(path == ["layout", "uirevision"] for path, _ in ov["set"]))
         fig, view, _ = self.drawn(BH, GT)
         go.Figure(fig)
@@ -380,6 +523,30 @@ class FullTest(CompareCase):
         # the comparison row's title is rewritten too
         ann = view["rows"][-1][2]
         self.assertTrue(any(op["location"][:3] == ["layout", "annotations", ann] for op in patch["operations"]))
+
+    def test_full_clear_resets_zoom(self):
+        """Full: clearing the picks after a zoom resets the zoom too (a new uirevision; the stored traces are the loaded window's), the key store's window back to the loaded one; no request"""
+        model = self.model()
+        self.open(model, BH, logger=TEKBOX_M9, period=TEKBOX_DAYS, mode="full")
+        self.pick(BH, GT, [AIR])
+        self.key_state[BH]["window"] = ["2024-10-15T00:00:00+00:00", "2024-10-16T00:00:00+00:00"]      # zoomed
+        n = len(self.measurements())
+        before = self.drawn(BH, GT)[0]["layout"]["uirevision"]
+        self.pick(BH, GT, [])
+        self.assertEqual(len(self.measurements()), n)
+        slot = self.part(BH, GT)["pick"]
+        self.assertEqual((slot["picks"], slot["key"]), ([], self.stores[BH]["key"]))
+        fig, view, picks = self.drawn(BH, GT)
+        self.assertNotIn("row:compare", row_names(fig))
+        self.assertEqual(picks, [])
+        self.assertEqual(fig["layout"]["uirevision"], slot["revision"])
+        self.assertNotIn(fig["layout"]["uirevision"], (before, self.part(BH, GT)["figure"]["layout"]["uirevision"]))
+        self.assertEqual(self.key_state[BH]["window"], self.key_state[BH]["loaded_window"])
+        # Daily: clearing keeps the zoom (no new uirevision)
+        self.open(model, BH, logger=TEKBOX_M9, period=TEKBOX_DAYS)
+        self.pick(BH, GT, [AIR])
+        self.pick(BH, GT, [])
+        self.assertIsNone(self.part(BH, GT)["pick"]["revision"])
 
     def test_daily_full_switch(self):
         """the picks follow the Daily/Full switch: Full loads the tab's /raw and the pick's /raw"""

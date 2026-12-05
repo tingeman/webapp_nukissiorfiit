@@ -9,10 +9,12 @@ tests/fixtures/make_fixtures.py (Mast 9: borehole SIS2024-03 recorded by the Tek
 in the test output ("unit: v3_borehole: <docstring>")."""
 import datetime as dt
 import json
+import time
 import unittest
 from unittest import mock
 
 import numpy as np
+from dash import no_update
 from flask import Flask
 
 from support import ApiTestCase, ManualThreads, config
@@ -85,12 +87,21 @@ class BoreholeCase(ApiTestCase):
         found = [c["props"]["data"] for c in components(content) if c["props"].get("id") == data.request_id(scope)]
         return found[0] if found else None
 
-    def load(self, req, scope):
-        """The loader's callback, with the key store as the browser holds it; keeps the
-        stores' new data (a Patch of the key store is applied to its window)."""
+    def gate(self, req, scope, now_ms=None):
+        """The clientside gate (data.GATE_JS, here its Python reference data.gate) for a new
+        request: returns the request it passes to the loader, or None; keeps the key store's
+        new data (the pending mark)."""
+        go, key = data.gate(req, self.key_state.get(scope), time.time() * 1000 if now_ms is None else now_ms)
+        if key is not no_update:
+            self.key_state[scope] = key
+        return None if go is no_update else go
+
+    def run_loader(self, go, scope):
+        """The loader's callback (Input the load store), with the key store as the browser
+        holds it; keeps the stores' new data (a Patch of the key store is applied)."""
         outs = [(data.status_id(scope, p), "children") for p in ("message", "heading", "info")]
         outs += [(data.store_id(scope), "data"), (data.key_id(scope), "data")]
-        r = self.post("load_tab", outs, [(data.request_id(scope), "data", req)],
+        r = self.post("load_tab", outs, [(data.load_id(scope), "data", go)],
                       state=[(data.key_id(scope), "data", self.key_state.get(scope))])
         store = r.get(sid(data.store_id(scope)), {}).get("data")
         if store is not None:
@@ -98,10 +109,21 @@ class BoreholeCase(ApiTestCase):
         key = r.get(sid(data.key_id(scope)), {}).get("data")
         if isinstance(key, dict) and "__dash_patch_update" not in key:
             self.key_state[scope] = key
-        elif isinstance(key, dict):         # a Patch: the window ("Assign" operations)
+        elif isinstance(key, dict):         # a Patch ("Assign" operations)
+            state = self.key_state.setdefault(scope, {}) or {}
             for op in key["operations"]:
-                self.key_state[scope][op["location"][0]] = op["params"]["value"]
+                node = state
+                for k in op["location"][:-1]:
+                    node = node.setdefault(k, {})
+                node[op["location"][-1]] = op["params"]["value"]
+            self.key_state[scope] = state
         return r
+
+    def load(self, req, scope):
+        """A new request as the browser handles it: the gate, then (if it passes) the loader.
+        Returns the loader's response ({} when the gate stops the request)."""
+        go = self.gate(req, scope)
+        return {} if go is None else self.run_loader(go, scope)
 
     def open(self, model, scope, logger=ALL_M9, period=PERIOD, mode="daily"):
         """Show a tab and run its loader (as the browser does). Returns (request, response)."""
@@ -182,6 +204,75 @@ class LoadTest(BoreholeCase):
         # another period: a new key, so a new request
         self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
         self.assertGreater(len(self.measurements()), n2)
+
+    def test_switch_back_during_load(self):
+        """switching away and back while the tab loads: the gate does not pass the same request again (the load in flight lands), so one request set only; the load clears the mark"""
+        model = self.model()
+        bh = "SIS2024-03"
+        req = self.request_of(self.show(model, bh), bh)
+        go = self.gate(req, bh)                 # the first load starts (and is still running)
+        self.assertIs(go, req)
+        self.assertEqual(self.key_state[bh]["pending"]["key"], json.dumps(req["key"]))
+        self.open(model, "SIS2026-02")          # another tab meanwhile: its own requests
+        n = len(self.measurements())
+        again = self.request_of(self.show(model, bh), bh)       # back: a new tab content
+        self.assertIsNone(self.gate(again, bh))                  # not passed: no second load
+        self.run_loader(go, bh)                 # the load in flight lands
+        bh_daily = [p for p in self.measurements("daily") if p.get("installation") == bh]
+        self.assertEqual(len(bh_daily), len(api_client.daily_chunks(dt.date(2024, 10, 14), dt.date(2026, 9, 23), 3)))
+        self.assertEqual(len(self.measurements()), n + len(bh_daily))
+        self.assertNotIn("pending", self.key_state[bh])
+        self.assertEqual(self.stores[bh]["key"], req["key"])
+        # a revisit after the load passes (the loader restores the status), unmarked
+        self.assertIs(self.gate(again, bh), again)
+        self.assertNotIn("pending", self.key_state[bh])
+        # another period (its load starts), then back to the loaded one: the revisit's loader
+        # call replaces the other load (Dash drops its answer), so it clears that mark
+        other = self.request_of(self.show(model, bh, period=TEKBOX_DAYS), bh)
+        self.assertIs(self.gate(other, bh), other)
+        self.run_loader(self.gate(again, bh), bh)
+        self.assertIsNone(self.key_state[bh]["pending"])
+        self.assertIs(self.gate(other, bh), other)      # the other period loads when asked again
+
+    def test_gate_pending_expires(self):
+        """a load that never answered (worker killed, network) blocks the same request for PENDING_SECONDS at most; another request passes at once; a failed load clears the mark"""
+        bh = "SIS2024-03"
+        req = self.request_of(self.show(self.model(), bh), bh)
+        t = 1_000_000.0
+        self.assertIs(self.gate(req, bh, now_ms=t), req)
+        self.assertIsNone(self.gate(req, bh, now_ms=t + 1000))
+        self.assertIs(self.gate(req, bh, now_ms=t + data.PENDING_SECONDS * 1000 + 1), req)
+        other = data.with_extra(dict(req, key=req["key"][:4] + ["full"]), None)
+        self.assertIs(self.gate(other, bh, now_ms=t + 2000), other)
+        with mock.patch.object(self.client, "installation_daily",
+                               side_effect=api_client.ApiError(v2_texts.API_INVALID, "test")):
+            self.run_loader(req, bh)
+        self.assertNotIn("pending", self.key_state[bh])
+        self.assertIs(self.gate(req, bh), req)          # the next visit retries
+
+    def test_gate_registered(self):
+        """the gate is a clientside callback (request store -> load store, key store); the loader runs on the load store, without an initial call"""
+        deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
+        gates = [d for d in deps if d.get("clientside_function") and '"card":"tab-load"' in d["output"]]
+        self.assertEqual(len(gates), 1)
+        self.assertEqual([i["id"] for i in gates[0]["inputs"]], ['{"card":"tab-request","scope":["MATCH"]}'])
+        self.assertIn('"card":"tab-key"', gates[0]["output"])
+        loaders = [d for d in deps if not d.get("clientside_function") and '"card":"tab-store"' in d["output"]
+                   and any('"card":"tab-load"' in i["id"] for i in d["inputs"])]
+        self.assertEqual(len(loaders), 1)
+        self.assertTrue(loaders[0]["prevent_initial_call"])
+        self.assertIn(str(data.PENDING_SECONDS * 1000), data.GATE_JS)
+
+    def test_status_error_is_caught(self):
+        """an error while building the status after the fetch: the unexpected-error alert, the cards' empty state, the next visit retries (never no outputs: cards loading forever)"""
+        model = self.model()
+        bh = "SIS2024-03"
+        req = self.request_of(self.show(model, bh), bh)
+        with mock.patch.object(data.v2_callbacks, "info_parts", side_effect=RuntimeError("boom")),                 self.assertLogs("nuki.v3", "ERROR"):
+            r = self.load(req, bh)
+        self.assertIn(v2_texts.UNEXPECTED, text_of(r[sid(data.status_id(bh, "message"))]["children"]))
+        self.assertEqual(self.stores[bh]["parts"], {})
+        self.assertIsNone(self.key_state[bh]["key"])
 
     def test_tab_render_makes_no_request(self):
         """building a tab's content (and the disabled tab of a single logger) makes no request; the disabled tab has no data request"""

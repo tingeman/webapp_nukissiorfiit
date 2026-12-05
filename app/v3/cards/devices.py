@@ -123,16 +123,40 @@ def register(app, page) -> None:
         Input(data.request_id(MATCH), "data"),
     )
 
+    # Two callbacks, so that no callback with the request store as an Output depends on the
+    # picker (which only this tab has): Dash resolves a callback for every tab content that
+    # holds one of its Outputs; with the picker as an Input it threw on the other tabs (a
+    # MATCH Input missing), and with the picker as its only Input it was left out there with
+    # all its Outputs, the request store included, and so was every callback listening to the
+    # request (the tab's load).
+    #
+    # fill_device: the request (each new tab content) -> the picker's options and value (the
+    # request's device, or the remembered one); its first Output is the picker, so it exists
+    # only on this tab.
     @app.callback(
         Output(card_id(NAME, MATCH, "device"), "options"),
         Output(card_id(NAME, MATCH, "device"), "value"),
-        Output(data.request_id(MATCH), "data"),
         Input(data.request_id(MATCH), "data"),
-        Input(card_id(NAME, MATCH, "device"), "value"),
         State("model", "data"),
         State(data.key_id(MATCH), "data"),
     )
-    def pick_device(req, value, model, key_state):
-        return pick(req, value, model, key_state)
+    def fill_device(req, model, key_state):
+        opts, value, _ = pick(req, None, model, key_state)
+        return opts, value
+
+    # pick_device: a picked device (or the remembered one put in by fill_device) -> the
+    # request; no initial call, so the request store does not resolve it on other tabs.
+    @app.callback(
+        Output(data.request_id(MATCH), "data"),
+        Input(card_id(NAME, MATCH, "device"), "value"),
+        State(data.request_id(MATCH), "data"),
+        State("model", "data"),
+        State(data.key_id(MATCH), "data"),
+        prevent_initial_call=True,
+    )
+    def pick_device(value, req, model, key_state):
+        if value is None:
+            return no_update
+        return pick(req, value, model, key_state)[2]
 
     data.register_zoom(app, page, NAME)

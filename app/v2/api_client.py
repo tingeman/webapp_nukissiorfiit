@@ -841,6 +841,12 @@ def installation_params(installation: str, logger_value: str | None = None) -> d
     return params
 
 
+def filterable(sensor_name) -> bool:
+    """Whether a sensor name can go into ``sensor_name__in`` (``filtered_params``): not empty,
+    no comma (the API splits the list on commas)."""
+    return bool(sensor_name) and "," not in str(sensor_name)
+
+
 def filtered_params(station: str, sensor_names, timeseries_name: str | None = None,
                     installation: str | None = None, logger_value: str | None = None) -> dict:
     """Query parameters of a filtered fetch: ``installation`` (if given) or ``station``, narrowed
@@ -907,7 +913,8 @@ def station_model(meta: dict, station: str) -> dict:
 
     Series (the "Compare with..." options), ordered installations then devices, within one
     by quantity (ground temperatures shallow to deep): one item per (scope, sensor name,
-    series name) with data; "value" "<scope>|<sensor>|<series>", "label" "<prefix> ·
+    series name) with data, for the sensor names a filtered fetch accepts (``filterable``: no
+    comma); "value" "<scope>|<sensor>|<series>", "label" "<prefix> ·
     <series label>" (e.g. "Mast · Air temperature (°C)", "Borehole SIS2024-03 · -0.10 m",
     "CR300_M9 · Battery voltage (V)"), "scope" "installation:<identifier>" or
     "device:<logger value>", "loggers" the logger values that recorded it (device order), "fetch" the
@@ -987,6 +994,8 @@ def _scope_items(scope, prefix, sensors, station, installation, logger_value) ->
     """The series items of one scope (see station_model)."""
     items: dict = {}
     for s in sensors:
+        if not filterable(s.get("name")):       # cannot be fetched filtered (filtered_params)
+            continue
         for ts_name in s["timeseries"]:
             key = (s["name"], ts_name)
             item = items.get(key)

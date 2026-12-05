@@ -99,3 +99,5 @@ COMPARE_PLACEHOLDER = "Add a series from this station"
 INFO_KIND_COMPARE = "compared: {label}"
 COMPARE_ERROR = "The series to compare with could not be loaded. {reason}"
 COMPARE_NO_DATA = "The series picked to compare with have no data in the period shown."
+# a series whose sensor name a filtered request cannot carry (a comma; normally not offered)
+FILTER_UNSUPPORTED = "The sensor name of this series cannot be used in a filtered request."

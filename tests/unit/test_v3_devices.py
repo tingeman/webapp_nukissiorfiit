@@ -23,14 +23,22 @@ D = tabs.DEVICES
 
 class DevicesCase(BoreholeCase):
     def picker(self, req, value, model):
-        """The picker's server callback (options, value, request), the key store as the browser
-        holds it. Returns (options, value, request) with None for an output left alone."""
+        """The picker's server callbacks as the browser runs them, the key store as it holds
+        it: value None (a new tab content): fill_device, then pick_device if that put another
+        device than the request's into the picker; else pick_device. Returns (options, value,
+        request) with None for an output left alone."""
         dev = card_id(devices.NAME, D, "device")
-        r = self.post("pick_device", [(dev, "options"), (dev, "value"), (data.request_id(D), "data")],
-                      [(data.request_id(D), "data", req), (dev, "value", value)],
-                      state=[("model", "data", model), (data.key_id(D), "data", self.key_state.get(D))])
-        get = lambda i, p: r.get(sid(i), {}).get(p)  # noqa: E731
-        return get(dev, "options"), get(dev, "value"), get(data.request_id(D), "data")
+        state = [("model", "data", model), (data.key_id(D), "data", self.key_state.get(D))]
+        options = None
+        if value is None:
+            r = self.post("fill_device", [(dev, "options"), (dev, "value")], [(data.request_id(D), "data", req)],
+                          state=state)
+            options, value = r[sid(dev)]["options"], r[sid(dev)]["value"]
+            if value == ((req or {}).get("extra") or {}).get("device"):
+                return options, value, None
+        r = self.post("pick_device", [(data.request_id(D), "data")], [(dev, "value", value)],
+                      state=[(data.request_id(D), "data", req)] + state)
+        return options, (value if options is not None else None), r.get(sid(data.request_id(D)), {}).get("data")
 
     def device_requests(self, kind=None):
         return [p for p in self.measurements(kind) if "sensor_name__in" in p]
@@ -123,7 +131,12 @@ class DevicesTest(DevicesCase):
         # the picker puts the Tekbox back, its load is the stored one
         req2 = self.request_of(self.show(model, D), D)
         self.assertEqual(req2["extra"]["device"], CAMPBELL_M9)
-        self.assertEqual(self.load(req2, D), {})              # no outputs at all
+        r = self.load(req2, D)          # no outputs but the key store's pending mark cleared
+        self.assertEqual(list(r), [sid(data.key_id(D))])
+        self.assertIsNone(self.key_state[D]["pending"])
+        # the default device picked right after: the gate passes it (no stale mark)
+        self.assertIsNotNone(self.gate(data.with_extra(req2, dict(req2["extra"], default=False)), D))
+        self.key_state[D].pop("pending")
         _, value, back = self.picker(req2, None, model)
         self.assertEqual(value, TEKBOX_M9)
         self.assertEqual(back["key"], picked["key"])
@@ -176,6 +189,21 @@ class DevicesTest(DevicesCase):
         self.assertEqual(self.key_state[D]["key"], req["key"])      # a revisit: still none
         self.load(req, D)
         self.assertEqual(self.measurements(), [])
+
+    def test_comma_sensor_names(self):
+        """a device sensor whose name has a comma (sensor_name__in cannot carry it): left out of the device's filter; a request carrying one anyway: a note, no request, no unexpected error"""
+        model = copy.deepcopy(self.model())
+        for d in model["devices"]:
+            for s in d["sensors"]:
+                s["name"] = "Battery, Voltage"
+        req = data.request(model, D, ALL_M9, *PERIOD, "daily", ["devices"], "devices")
+        self.assertEqual(req["extra"]["sensor_names"], [])
+        forced = data.with_extra(req, dict(req["extra"], sensor_names=["Battery, Voltage"]))
+        r = self.load(forced, D)
+        self.assertEqual(self.measurements(), [])
+        msg = text_of(r[sid(data.status_id(D, "message"))]["children"])
+        self.assertIn(texts.DEVICE_NO_SENSORS.format(device="CR300_M9 (12215)"), msg)
+        self.assertNotIn(v2_texts.UNEXPECTED, msg)
 
     def test_no_data(self):
         """a period without data from the device: the devices alert, the card's empty figure"""

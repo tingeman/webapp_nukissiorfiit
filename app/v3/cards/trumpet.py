@@ -12,7 +12,11 @@ last. Without such a year the card says so (``texts.TRUMPET_NO_YEAR``) and draws
 ``store_part`` computes the trumpets once per load (``plots.trumpet.trumpets``) and puts one
 figure per year into the tab store (a few KB each), so the year picker draws in the browser.
 
-Ids (``card_id(NAME, scope, part)``): "note", "body", "year" (dropdown), "graph".
+The copy runs once per load (``data.copy_js(..., once=...)``, as the profile card), so a
+comparison pick does not reset the year picked.
+
+Ids (``card_id(NAME, scope, part)``): "note", "body", "year" (dropdown), "graph", "drawn"
+(dcc.Store: the load drawn).
 """
 from __future__ import annotations
 
@@ -37,6 +41,7 @@ YEAR_START_MONTH = 8        # as v2.trumpet.YEAR_START_MONTH
 def layout(scope: str, tab: TabContext | None = None):
     return dbc.Card(dbc.CardBody([
         html.Div(texts.CARD_TITLES[NAME], className="nuki-card-title"),
+        dcc.Store(id=card_id(NAME, scope, "drawn")),        # the tab store "rev" drawn
         html.Div(texts.CARD_LOADING, id=card_id(NAME, scope, "note"), className="nuki-profile-note"),
         html.Div([
             dbc.Row([
@@ -101,13 +106,15 @@ DRAW_JS = """function (year, store, req) {
 
 def register(app, page) -> None:
     app.clientside_callback(
-        data.copy_js(NAME, _copy_body()),
+        data.copy_js(NAME, _copy_body(), once=4),       # once per load: a pick keeps the setting
         Output(card_id(NAME, MATCH, "year"), "options"),
         Output(card_id(NAME, MATCH, "year"), "value"),
         Output(card_id(NAME, MATCH, "note"), "children"),
         Output(card_id(NAME, MATCH, "body"), "style"),
+        Output(card_id(NAME, MATCH, "drawn"), "data"),
         Input(data.store_id(MATCH), "data"),
         State(data.request_id(MATCH), "data"),
+        State(card_id(NAME, MATCH, "drawn"), "data"),
     )
     app.clientside_callback(
         DRAW_JS,

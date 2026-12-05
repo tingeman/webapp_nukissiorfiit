@@ -22,6 +22,7 @@ import v3  # noqa: E402
 from v2 import api_client  # noqa: E402
 from v2.api_client import Client  # noqa: E402
 from v3 import callbacks, tabs, texts  # noqa: E402
+from v3.cards import data  # noqa: E402
 
 M9 = "NUKI-SIS-M9"
 MAST_M9 = "NUKI-SIS-M9-MAST"
@@ -103,6 +104,15 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(order, ["mast", "tabs", "station-cards"])
         self.assertIn({"card": "download", "scope": tabs.STATION}, ids)
         self.assertIn(texts.CARD_TITLES["download"], text_of(by_id["station-cards"]))
+
+    def test_tab_content_spinner(self):
+        """the spinner around the tab content reacts to building the content only (target_components), not to the loads, picks and zooms inside it, which would blank the whole tab"""
+        status, body = self.get("/app/nuki/v3/_dash-layout")
+        self.assertEqual(status, 200, body[:300])
+        loadings = [c for c in components(json.loads(body)) if c["type"] == "Loading"
+                    and "tab-content" in ids_of(c["props"].get("children"))]
+        self.assertEqual(len(loadings), 1)
+        self.assertEqual(loadings[0]["props"].get("target_components"), {"tab-content": "children"})
 
     def test_v2_unchanged(self):
         """/app/nuki/ is still the v2 page; /app/nuki/v0p1-review/ is served; /app/nuki/v2/... still redirect"""
@@ -346,12 +356,12 @@ class TabsTest(V3PageCase):
         self.assertEqual(self.show(None, None, None), texts.TABS_EMPTY)
 
     def test_stores(self):
-        """one empty data store and one key store per tab, with the dict ids {"card": "tab-store" / "tab-key", "scope": ...}"""
+        """one empty data store, key store and load store per tab, with the dict ids {"card": "tab-store" / "tab-key" / "tab-load", "scope": ...}"""
         r = self.call([("tab-stores", "children"), ("tab-stores-rev", "data")], [("model", "data", self.model())])
         stores = r["tab-stores"]["children"]
         self.assertEqual([s["props"]["id"] for s in stores],
                          [f(s) for s in ("SIS2024-03", "SIS2026-02", MAST_M9, tabs.DEVICES)
-                          for f in (tabs.store_id, tabs.key_id)])
+                          for f in (tabs.store_id, tabs.key_id, data.load_id)])
         self.assertEqual(r["tab-stores-rev"]["data"], M9)
         self.assertTrue(all(s["type"] == "Store" and s["props"].get("data") is None for s in stores))
         self.assertEqual(tabs.cache_key("SIS2024-03", ALL_M9, "2024-10-14", "2026-09-23", "daily"),
