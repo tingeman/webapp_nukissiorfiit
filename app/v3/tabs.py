@@ -1,0 +1,125 @@
+"""The installation tabs of the v3 page (docs/plan/PLAN_v3-layout.md, "Tabs"): which tabs a
+station has, which cards each tab gets, and the per-tab store. Plain functions (no Dash
+callbacks, no HTTP); ``v3.callbacks`` and ``v3.layout`` use them.
+
+Tabs come from the station model (``api_client.station_model``, already ordered boreholes,
+masts, other kinds), one per installation, then ``DEVICES`` ("Recording devices"). A tab's
+value is its scope: the installation identifier, or ``DEVICES``. With a single logger
+selected, the tabs of installations that logger never recorded (not in the installation's
+"loggers") are disabled.
+
+Cards per tab: ``CARDS`` maps an installation kind to card names, ``OTHER_CARDS`` is for any
+other kind, ``DEVICE_CARDS`` for the Recording devices tab and ``STATION_CARDS`` for the cards
+below the tabs. ``MODULES`` maps a card name to its module (v3/cards/); a name without a module
+is shown as the placeholder card. T5-T9 add their modules to ``MODULES``:
+
+    gt_timeseries, gt_profile, trumpet   T5 (borehole)
+    generic_lines                        T6 (mast and any other kind)
+    devices                              T7 (Recording devices)
+    download                             T9 (below the tabs)
+"""
+from __future__ import annotations
+
+from . import texts
+from .cards import TabContext, placeholder
+
+DEVICES = "_devices"        # scope (and tab value) of the Recording devices tab
+STATION = "_station"        # scope of the station-level cards below the tabs
+
+CARDS = {"borehole": ["gt_timeseries", "gt_profile", "trumpet"]}
+OTHER_CARDS = ["generic_lines"]
+DEVICE_CARDS = ["devices"]
+STATION_CARDS = ["download"]
+
+MODULES: dict = {}          # card name -> card module; names missing here are placeholders
+
+
+def card(name: str):
+    """The card module of a card name (the placeholder for that name while it has none)."""
+    return MODULES.get(name) or placeholder.for_card(name)
+
+
+def card_names(scope: str, kind: str | None = None) -> list:
+    """The card names of a scope: by kind for an installation, DEVICE_CARDS, STATION_CARDS."""
+    if scope == DEVICES:
+        return list(DEVICE_CARDS)
+    if scope == STATION:
+        return list(STATION_CARDS)
+    return list(CARDS.get(kind, OTHER_CARDS))
+
+
+def all_card_modules() -> list:
+    """Every card module the page may show (once each), for registering their callbacks."""
+    names = [n for names in CARDS.values() for n in names] + OTHER_CARDS + DEVICE_CARDS + STATION_CARDS
+    out, seen = [], set()
+    for name in dict.fromkeys(names):
+        module = card(name)
+        if id(module) not in seen:
+            seen.add(id(module))
+            out.append(module)
+    return out
+
+
+def store_id(scope: str) -> dict:
+    """The id of a tab's data store (see v3/cards/__init__.py, "The per-tab data store")."""
+    return {"card": "tab-store", "scope": scope}
+
+
+def cache_key(scope: str, logger_value, start, end, mode) -> list:
+    """The key of a tab store's data: what was loaded (scope, logger, period, Daily/Full)."""
+    return [scope, logger_value, start, end, mode]
+
+
+def is_single_logger(logger_value) -> bool:
+    return isinstance(logger_value, str) and bool(logger_value) and not logger_value.startswith("all:")
+
+
+def kind_label(kind) -> str:
+    if not kind:
+        return texts.KIND_UNKNOWN
+    return texts.KIND_LABELS.get(kind) or texts.KIND_OTHER.format(kind=str(kind).capitalize())
+
+
+def installation_disabled(installation: dict, logger_value) -> bool:
+    """The selected single logger recorded nothing at the installation."""
+    return is_single_logger(logger_value) and logger_value not in (installation.get("loggers") or [])
+
+
+def tab_items(model, logger_value) -> list:
+    """[{"scope", "label", "disabled", "installation"}, ...] of the station model's tabs, in
+    order (installations, then DEVICES); [] without a model."""
+    if not model:
+        return []
+    items = []
+    for inst in model.get("installations") or []:
+        items.append({"scope": inst["identifier"],
+                      "label": texts.TAB_LABEL.format(label=inst.get("label") or inst["identifier"],
+                                                      kind=kind_label(inst.get("kind"))),
+                      "disabled": installation_disabled(inst, logger_value),
+                      "installation": inst})
+    items.append({"scope": DEVICES, "label": texts.TAB_DEVICES, "disabled": False, "installation": None})
+    return items
+
+
+def active_tab(items, current):
+    """The tab to show: the current one while it exists and is enabled, else the first
+    enabled tab (None without one)."""
+    enabled = [it["scope"] for it in items if not it["disabled"]]
+    if current in enabled:
+        return current
+    return enabled[0] if enabled else None
+
+
+def find_installation(model, scope):
+    for inst in (model or {}).get("installations") or []:
+        if inst["identifier"] == scope:
+            return inst
+    return None
+
+
+def tab_context(model, scope, logger_value) -> TabContext:
+    """The TabContext of a scope of the station model."""
+    inst = find_installation(model, scope)
+    return TabContext(scope=scope, station=(model or {}).get("station"), installation=inst,
+                      logger=logger_value,
+                      disabled=inst is not None and installation_disabled(inst, logger_value))

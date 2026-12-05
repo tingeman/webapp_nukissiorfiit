@@ -1,0 +1,16 @@
+/* v3 page style (app/v3/), on top of the v2 page's Bootstrap and style.css (linked from
+   /app/nuki/assets/, see v3/__init__.py), which load first. Only what v3 adds: the
+   installation tabs and the placeholder cards. Prefix nuki-v3-. */
+
+.nuki-v3-tabs { border-bottom: 1px solid var(--nuki-card-border, #b9c1ca); }
+.nuki-v3-tab-label {
+  font-weight: 500;
+  padding: 0.5rem 1rem !important;
+}
+.nuki-v3-tab-disabled {
+  color: var(--nuki-muted, #6c757d) !important;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.nuki-v3-tab-content { min-height: 4rem; }
+.nuki-v3-placeholder { color: var(--nuki-muted, #6c757d); font-style: italic; }

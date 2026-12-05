@@ -3,6 +3,8 @@ tests/run.sh (docker exec <app> python /tests/smoke_check.py <check>), against t
 127.0.0.1:8050. Prints "OK <details>" and exits 0, or prints the problem and exits 1.
 
   index      GET /app/nuki/ returns 200 and the Dash page with the /app/nuki/ prefix
+  v3index    GET /app/nuki/v3/ returns 200 and the v3 Dash page with the /app/nuki/v3/ prefix
+             (the v2 app's catch-all does not shadow it)
   redirects  GET /app/nuki/v2, /app/nuki/v2/ and /app/nuki/v2/v0p1-review/(data.json) answer
              301 to /app/nuki/ and /app/nuki/v0p1-review/(data.json); the review page's
              index.html, data.json and plotly.min.js are served at the new path, README.txt
@@ -354,5 +356,6 @@ def check_v2_download():
 
 if __name__ == "__main__":
     {"index": check_index, "redirects": check_redirects,
+     "v3index": lambda: check_index(BASE + "v3/", "/app/nuki/v3/"),
      "v2callback": check_v2_callback, "v2download": check_v2_download}.get(
         sys.argv[1] if len(sys.argv) > 1 else "", lambda: fail(__doc__))()

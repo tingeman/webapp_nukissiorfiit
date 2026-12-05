@@ -754,6 +754,48 @@ def download_file(client: api_client.Client, masts, mast_name, values, from_year
 
 # ---- registration -----------------------------------------------------------------------------
 
+
+# ---- the controls' callback bodies, shared with the v3 page (app/v3/callbacks.py) -------------
+
+def mast_list(client: api_client.Client):
+    """(masts store, mast options, mast value, masts-message) of the page load: the mast list
+    (``client.masts()``), the first mast chosen; an alert instead when it cannot be loaded or
+    is empty."""
+    try:
+        masts = client.masts()
+    except api_client.ApiError as e:        # the client logged it
+        return None, [], None, _alert(texts.MASTS_UNAVAILABLE.format(reason=str(e)), "danger")
+    if not masts:
+        return [], [], None, _alert(texts.NO_MASTS, "warning")
+    options = [{"label": m["name"], "value": m["name"]} for m in masts]
+    return masts, options, masts[0]["name"], None
+
+
+def mast_with_loggers(client: api_client.Client, mast_name, masts):
+    """(mast, masts store, masts-message) when a mast is chosen: the mast with its loggers
+    (``client.mast``) and the masts store with it in place, message None. When the mast is
+    not in the store, or cannot be loaded: (None, no_update, an alert or no_update)."""
+    if find_mast(masts, mast_name) is None:
+        return None, no_update, no_update
+    try:
+        mast = client.mast(mast_name)
+    except api_client.ApiError as e:        # the client logged it
+        return None, no_update, _alert(texts.LOGGERS_UNAVAILABLE.format(reason=str(e)), "danger")
+    if mast is None:        # no longer in the API's metadata
+        return None, no_update, _alert(texts.CHOOSE_FIRST, "warning")
+    return mast, [mast if m["name"] == mast_name else m for m in masts], None
+
+
+def period_values(masts, logger_value):
+    """(min, max, start, end, initial visible month) of the period picker for a logger value:
+    its first..last day (all None without a period)."""
+    period = logger_period(masts, logger_value)
+    if period is None:
+        return None, None, None, None, None
+    first, last = period
+    return first, last, first, last, last
+
+
 def register(app, client: api_client.Client, download_budget_s: float | None = None):
     """Register the page's callbacks on ``app`` (the v2 Dash instance), using ``client``.
     ``download_budget_s``: the download's time budget (default: DOWNLOAD_TIME_BUDGET_S of
@@ -773,14 +815,7 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
         Input("url", "pathname"),
     )
     def load_masts(_pathname):
-        try:
-            masts = client.masts()
-        except api_client.ApiError as e:        # the client logged it
-            return None, [], None, _alert(texts.MASTS_UNAVAILABLE.format(reason=str(e)), "danger")
-        if not masts:
-            return [], [], None, _alert(texts.NO_MASTS, "warning")
-        options = [{"label": m["name"], "value": m["name"]} for m in masts]
-        return masts, options, masts[0]["name"], None
+        return mast_list(client)
 
     @app.callback(
         Output("masts", "data", allow_duplicate=True),
@@ -794,15 +829,9 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
     def fill_loggers(mast_name, masts):
         # the mast's loggers: v2 metadata of its station only (T17); they go into the masts
         # store with the logger value, so the callbacks the logger triggers see them
-        if find_mast(masts, mast_name) is None:
-            return no_update, [], None, no_update
-        try:
-            mast = client.mast(mast_name)
-        except api_client.ApiError as e:        # the client logged it
-            return no_update, [], None, _alert(texts.LOGGERS_UNAVAILABLE.format(reason=str(e)), "danger")
-        if mast is None:        # no longer in the API's metadata
-            return no_update, [], None, _alert(texts.CHOOSE_FIRST, "warning")
-        masts = [mast if m["name"] == mast_name else m for m in masts]
+        mast, masts, message = mast_with_loggers(client, mast_name, masts)
+        if mast is None:
+            return masts, [], None, message
         default = api_client.default_logger(mast)
         return masts, logger_options(mast), default["value"] if default else None, None
 
@@ -816,11 +845,7 @@ def register(app, client: api_client.Client, download_budget_s: float | None = N
         State("masts", "data"),
     )
     def set_period(logger_value, masts):
-        period = logger_period(masts, logger_value)
-        if period is None:
-            return None, None, None, None, None
-        first, last = period
-        return first, last, first, last, last
+        return period_values(masts, logger_value)
 
     @app.callback(
         Output("data-graph", "figure"),

@@ -300,6 +300,7 @@ app_setup() {
       emit pid1 sh -c "tr \"\\0\" \" \" < /proc/1/cmdline"
       emit pid1uid stat -c %u /proc/1
       emit index python /tests/smoke_check.py index
+      emit v3index python /tests/smoke_check.py v3index
       emit redirects python /tests/smoke_check.py redirects
       emit v2callback python /tests/smoke_check.py v2callback
       emit v2download python /tests/smoke_check.py v2download' 2>&1 || true
@@ -325,6 +326,11 @@ t_smoke_process() {
 t_smoke_index() {
   need_app
   expect "GET /app/nuki/ (${F[app.index.out]:-})" "${F[app.index.rc]:-}" "0"
+}
+
+t_smoke_v3_index() {
+  need_app
+  expect "GET /app/nuki/v3/ (${F[app.v3index.out]:-})" "${F[app.v3index.rc]:-}" "0"
 }
 
 t_smoke_redirects() {
@@ -386,6 +392,7 @@ needs app
 add_test --slow "smoke: app starts with the dummy env file and becomes healthy" t_smoke_healthy
 add_test --slow "smoke: gunicorn is PID 1 as uid 30000, without --reload" t_smoke_process
 add_test --slow "smoke: GET /app/nuki/ returns 200 with the Dash page" t_smoke_index
+add_test --slow "smoke: GET /app/nuki/v3/ returns 200 with the v3 Dash page" t_smoke_v3_index
 add_test --slow "smoke: /app/nuki/v2/... answers 301 to /app/nuki/..., the review page is served at /app/nuki/v0p1-review/" t_smoke_redirects
 add_test --slow "smoke: page callbacks return the masts, loggers, period, Daily and Full figures and a zoom patch from the stub API data" t_smoke_v2_callback
 add_test --slow "smoke: download of Mast 6, All loggers, returns an xlsx that opens with the Info, full and daily sheets" t_smoke_v2_download
