@@ -17,11 +17,16 @@ is shown as the placeholder card. T5-T9 add their modules to ``MODULES``:
     generic_lines                        T6 (mast and any other kind)
     devices                              T7 (Recording devices)
     download                             T9 (below the tabs)
+
+Tab data: ``FETCHERS`` maps an installation kind to the fetcher of its tab (a name of
+``v3.cards.data.FETCHERS``; ``DEVICES`` for the Recording devices tab); a tab without one gets
+no data request (``fetcher_of``). The tab's stores and the request are described in
+v3/cards/data.py.
 """
 from __future__ import annotations
 
 from . import texts
-from .cards import TabContext, placeholder
+from .cards import TabContext, data, gt_profile, gt_timeseries, placeholder, trumpet
 
 DEVICES = "_devices"        # scope (and tab value) of the Recording devices tab
 STATION = "_station"        # scope of the station-level cards below the tabs
@@ -31,7 +36,15 @@ OTHER_CARDS = ["generic_lines"]
 DEVICE_CARDS = ["devices"]
 STATION_CARDS = ["download"]
 
-MODULES: dict = {}          # card name -> card module; names missing here are placeholders
+MODULES: dict = {          # card name -> card module; names missing here are placeholders
+    gt_timeseries.NAME: gt_timeseries,
+    gt_profile.NAME: gt_profile,
+    trumpet.NAME: trumpet,
+}
+
+# installation kind (or DEVICES) -> the fetcher of its tab's data (v3.cards.data.FETCHERS);
+# T6 adds the mast/other kinds ("installation" too), T7 the Recording devices tab
+FETCHERS = {"borehole": "installation"}
 
 
 def card(name: str):
@@ -60,14 +73,14 @@ def all_card_modules() -> list:
     return out
 
 
-def store_id(scope: str) -> dict:
-    """The id of a tab's data store (see v3/cards/__init__.py, "The per-tab data store")."""
-    return {"card": "tab-store", "scope": scope}
+store_id = data.store_id      # a tab's data store (v3/cards/data.py)
+key_id = data.key_id          # a tab's key store
+cache_key = data.cache_key    # (scope, logger, start, end, mode)
 
 
-def cache_key(scope: str, logger_value, start, end, mode) -> list:
-    """The key of a tab store's data: what was loaded (scope, logger, period, Daily/Full)."""
-    return [scope, logger_value, start, end, mode]
+def fetcher_of(scope: str, kind: str | None = None) -> str | None:
+    """The fetcher name of a tab's data (None: the tab loads no data)."""
+    return FETCHERS.get(DEVICES if scope == DEVICES else kind)
 
 
 def is_single_logger(logger_value) -> bool:

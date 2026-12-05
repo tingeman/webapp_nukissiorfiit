@@ -1,0 +1,362 @@
+"""Unit tests of the borehole tab of the v3 page (docs/plan/PLAN_v3-layout.md, T5): the shared
+tab data loading (app/v3/cards/data.py: request, loader, key store, Full zoom) and the cards
+gt_timeseries, gt_profile and trumpet, driven over HTTP with Flask's test client against the
+stub monitoring_db API (tests/fake_api.py), as test_v3_page.py does. The clientside callbacks
+(the cards drawing from the tab store) run in the browser only: here their registration and
+the store parts they draw are tested. The fixture data is described in
+tests/fixtures/make_fixtures.py (Mast 9: borehole SIS2024-03 recorded by the Tekbox
+2024-10-14..18, SIS2026-02 by the Campbell 2026-09-19..23). Each test's docstring is its name
+in the test output ("unit: v3_borehole: <docstring>")."""
+import datetime as dt
+import json
+import unittest
+from unittest import mock
+
+import numpy as np
+from flask import Flask
+
+from support import ApiTestCase, ManualThreads, config
+
+import v3  # noqa: E402
+from v2 import api_client, texts as v2_texts  # noqa: E402
+from v2.api_client import Client  # noqa: E402
+from v3 import tabs, texts  # noqa: E402
+from v3.cards import data, gt_profile, gt_timeseries, trumpet  # noqa: E402
+
+from test_v3_page import ALL_M9, CAMPBELL_M9, M9, TEKBOX_M9, components, text_of  # noqa: E402
+
+PERIOD = ("2024-10-14", "2026-09-23")       # All loggers of Mast 9
+TEKBOX_DAYS = ("2024-10-14", "2024-10-18")
+
+
+def sid(i) -> str:
+    """Dash's string form of a component id (the keys of a callback response)."""
+    return i if isinstance(i, str) else json.dumps(i, sort_keys=True, separators=(",", ":"))
+
+
+class BoreholeCase(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.set_settings(backend_api_daily_chunk_years=3)
+        self.client = Client.from_settings(config.settings, start_thread=ManualThreads())
+        self.dash = v3.create_app(Flask("v3test"), client=self.client)
+        self.http = self.dash.server.test_client()
+        self.key_state = {}         # scope -> the key store's data (as the browser keeps it)
+        self.stores = {}            # scope -> the data store's data
+
+    # ---- the browser's part ----
+
+    def post(self, name, outputs, inputs, state=()):
+        """POST the server callback named ``name`` with concrete ids: outputs [(id, prop)],
+        inputs/state [(id, prop, value)]. Returns the response {id string: {prop: value}}."""
+        key = next(k for k, cb in self.dash.callback_map.items()
+                   if getattr(cb.get("callback"), "__name__", None) == name)
+        payload = {
+            "output": key,
+            "outputs": ([{"id": i, "property": p} for i, p in outputs] if len(outputs) > 1
+                        else {"id": outputs[0][0], "property": outputs[0][1]}),   # one: a dict, as the browser
+            "inputs": [{"id": i, "property": p, "value": v} for i, p, v in inputs],
+            "changedPropIds": [f"{sid(inputs[0][0])}.{inputs[0][1]}"],
+            "state": [{"id": i, "property": p, "value": v} for i, p, v in state],
+        }
+        r = self.http.post(v3.URL_PREFIX + "_dash-update-component", json=payload)
+        if r.status_code == 204:
+            return {}
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:800])
+        return r.get_json()["response"]
+
+    def model(self):
+        masts = self.post("load_masts", [("masts", "data"), ("mast", "options"), ("mast", "value"),
+                                         ("masts-message", "children")],
+                          [("url", "pathname", v3.URL_PREFIX)])["masts"]["data"]
+        r = self.post("fill_mast", [("masts", "data"), ("model", "data"), ("logger", "options"), ("logger", "value"),
+                                    ("masts-message", "children")],
+                      [("mast", "value", M9)], state=[("masts", "data", masts)])
+        return r["model"]["data"]
+
+    def show(self, model, scope, logger=ALL_M9, period=PERIOD, mode="daily"):
+        return self.post("show_tab", [("tab-content", "children")],
+                         [("tabs", "value", scope), ("tab-stores-rev", "data", M9), ("logger", "value", logger),
+                          ("period", "start_date", period[0]), ("period", "end_date", period[1]),
+                          ("resolution", "value", mode)],
+                         state=[("model", "data", model)])["tab-content"]["children"]
+
+    def request_of(self, content, scope):
+        found = [c["props"]["data"] for c in components(content) if c["props"].get("id") == data.request_id(scope)]
+        return found[0] if found else None
+
+    def load(self, req, scope):
+        """The loader's callback, with the key store as the browser holds it; keeps the
+        stores' new data (a Patch of the key store is applied to its window)."""
+        outs = [(data.status_id(scope, p), "children") for p in ("message", "heading", "info")]
+        outs += [(data.store_id(scope), "data"), (data.key_id(scope), "data")]
+        r = self.post("load_tab", outs, [(data.request_id(scope), "data", req)],
+                      state=[(data.key_id(scope), "data", self.key_state.get(scope))])
+        store = r.get(sid(data.store_id(scope)), {}).get("data")
+        if store is not None:
+            self.stores[scope] = store
+        key = r.get(sid(data.key_id(scope)), {}).get("data")
+        if isinstance(key, dict) and "__dash_patch_update" not in key:
+            self.key_state[scope] = key
+        elif isinstance(key, dict):         # a Patch: the window ("Assign" operations)
+            for op in key["operations"]:
+                self.key_state[scope][op["location"][0]] = op["params"]["value"]
+        return r
+
+    def open(self, model, scope, logger=ALL_M9, period=PERIOD, mode="daily"):
+        """Show a tab and run its loader (as the browser does). Returns (request, response)."""
+        req = self.request_of(self.show(model, scope, logger, period, mode), scope)
+        self.assertIsNotNone(req)
+        return req, self.load(req, scope)
+
+    def zoom(self, scope, relayout, view):
+        cid = lambda part: {"card": gt_timeseries.NAME, "scope": scope, "part": part}  # noqa: E731
+        outs = [(cid("graph"), "figure"), (cid("view"), "data")]
+        outs += [(data.status_id(scope, p), "children") for p in ("message", "heading", "info")]
+        outs += [(data.key_id(scope), "data")]
+        return self.post("zoom_graph", outs, [(cid("graph"), "relayoutData", relayout)],
+                         state=[(cid("view"), "data", view)])
+
+    def measurements(self, kind=None):
+        return [p for path, p in self.server.requests
+                if "/measurements/" in path and (kind is None or path.endswith("/" + kind))]
+
+    def part(self, scope, card):
+        return self.stores[scope]["parts"][card]
+
+
+class LoadTest(BoreholeCase):
+    def test_boreholes_own_data(self):
+        """Mast 9: SIS2024-03 and SIS2026-02 each load their own installation (installation=), with their own ground temperatures and days"""
+        model = self.model()
+        self.open(model, "SIS2024-03")
+        self.open(model, "SIS2026-02")
+        insts = [p.get("installation") for p in self.measurements("daily")]
+        self.assertEqual(sorted(set(insts)), ["SIS2024-03", "SIS2026-02"])
+        self.assertTrue(all("deveui" not in p and "serial" not in p for p in self.measurements()))
+        for scope, year in (("SIS2024-03", "2024"), ("SIS2026-02", "2026")):
+            fig = self.part(scope, gt_timeseries.NAME)["figure"]
+            xs = [x for t in fig["data"] for x in t["x"]]
+            self.assertTrue(xs and all(x.startswith(year) for x in xs if x), scope)
+            self.assertEqual(len(fig["data"]), 3)       # GroundTemp01..03, one line per depth
+            self.assertTrue(all(t["meta"].split("|")[1] == "GroundTemperature" for t in fig["data"]))
+
+    def test_heading_and_status(self):
+        """the status: heading with the borehole, All loggers and Daily means, the info line with the requests; no alert"""
+        model = self.model()
+        _, r = self.open(model, "SIS2026-02")
+        heading = text_of(r[sid(data.status_id("SIS2026-02", "heading"))]["children"])
+        self.assertIn("Borehole SIS2026-02", heading)
+        self.assertIn(v2_texts.HEADING_DAILY, heading)
+        self.assertIn("All loggers", heading)
+        self.assertIsNone(r[sid(data.status_id("SIS2026-02", "message"))]["children"])
+        info = text_of(r[sid(data.status_id("SIS2026-02", "info"))]["children"])
+        self.assertIn("request(s)", info)
+
+    def test_single_logger(self):
+        """a single logger narrows the installation request to that device (deveui) and names it in the heading"""
+        model = self.model()
+        _, r = self.open(model, "SIS2024-03", logger=TEKBOX_M9)
+        params = self.measurements("daily")
+        self.assertTrue(params)
+        self.assertTrue(all(p.get("installation") == "SIS2024-03" and p.get("deveui") == "feedbeefcafe0001"
+                            for p in params))
+        heading = text_of(r[sid(data.status_id("SIS2024-03", "heading"))]["children"])
+        self.assertNotIn("All loggers", heading)
+        self.assertIn("feedbeefcafe0001", heading)
+
+    def test_key_prevents_refetch(self):
+        """switching back to a tab with the same controls makes no request: the key store matches, the data store is left alone, the status comes back"""
+        model = self.model()
+        _, first = self.open(model, "SIS2024-03")
+        n = len(self.measurements())
+        self.assertGreater(n, 0)
+        self.open(model, "SIS2026-02")          # another tab: its own requests
+        n2 = len(self.measurements())
+        self.assertGreater(n2, n)
+        _, again = self.open(model, "SIS2024-03")
+        self.assertEqual(len(self.measurements()), n2)
+        self.assertNotIn(sid(data.store_id("SIS2024-03")), again)       # no_update
+        h = sid(data.status_id("SIS2024-03", "heading"))
+        self.assertEqual(again[h]["children"], first[h]["children"])
+        # another period: a new key, so a new request
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
+        self.assertGreater(len(self.measurements()), n2)
+
+    def test_tab_render_makes_no_request(self):
+        """building a tab's content (and the disabled tab of a single logger) makes no request; the disabled tab has no data request"""
+        model = self.model()
+        content = self.show(model, "SIS2024-03")
+        self.assertEqual(self.measurements(), [])
+        req = self.request_of(content, "SIS2024-03")
+        self.assertEqual(req["key"], tabs.cache_key("SIS2024-03", ALL_M9, *PERIOD, "daily"))
+        self.assertEqual(req["cards"], ["gt_timeseries", "gt_profile", "trumpet"])
+        self.assertIsNone(self.request_of(self.show(model, "SIS2024-03", logger=CAMPBELL_M9), "SIS2024-03"))
+        self.assertEqual(self.measurements(), [])
+
+    def test_daily_requests_only(self):
+        """Daily: one /daily request set for the period, no /raw; profile and trumpet need nothing more"""
+        model = self.model()
+        self.open(model, "SIS2024-03")
+        self.assertEqual(self.measurements("raw"), [])
+        daily = self.measurements("daily")
+        self.assertEqual(len(daily), len(api_client.daily_chunks(dt.date(2024, 10, 14), dt.date(2026, 9, 23), 3)))
+
+    def test_problems(self):
+        """an API error: the alert, the heading names it, the key store is cleared (the next visit retries); no period: a warning, no request"""
+        model = self.model()
+        req = self.request_of(self.show(model, "SIS2024-03"), "SIS2024-03")
+        with mock.patch.object(self.client, "installation_daily",
+                               side_effect=api_client.ApiError(v2_texts.API_INVALID, "test")):
+            r = self.load(req, "SIS2024-03")
+        self.assertIn(v2_texts.API_INVALID, text_of(r[sid(data.status_id("SIS2024-03", "message"))]["children"]))
+        self.assertIsNone(self.key_state["SIS2024-03"]["key"])
+        self.assertEqual(self.stores["SIS2024-03"]["parts"], {})
+        self.load(req, "SIS2024-03")            # retried
+        self.assertTrue(self.measurements("daily"))
+        n = len(self.measurements())
+        _, r = self.open(model, "SIS2026-02", period=(None, None))
+        self.assertIn(v2_texts.CHOOSE_PERIOD, text_of(r[sid(data.status_id("SIS2026-02", "message"))]["children"]))
+        self.assertEqual(len(self.measurements()), n)
+
+    def test_no_data(self):
+        """a period without data at the borehole: an info alert, the cards' empty states"""
+        model = self.model()
+        _, r = self.open(model, "SIS2024-03", period=("2025-01-01", "2025-01-31"))
+        msg = text_of(r[sid(data.status_id("SIS2024-03", "message"))]["children"])
+        self.assertIn(texts.TAB_NO_DATA.format(start="2025-01-01", end="2025-01-31"), msg)
+        self.assertIsNone(self.part("SIS2024-03", gt_timeseries.NAME)["view"])
+        self.assertTrue(self.part("SIS2024-03", gt_profile.NAME)["setup"]["hidden"])
+        self.assertEqual(self.part("SIS2024-03", trumpet.NAME)["note"], texts.TRUMPET_NO_DATA)
+
+
+class FullTest(BoreholeCase):
+    def test_full_requests(self):
+        """Full: /raw of the installation for the period (at most a year), then /daily of the same days for profile and trumpet"""
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full")
+        kinds = [path.rsplit("/", 1)[-1] for path, _ in self.server.requests if "/measurements/" in path]
+        self.assertEqual(kinds, ["raw", "daily"])
+        self.assertTrue(all(p["installation"] == "SIS2024-03" for p in self.measurements()))
+        part = self.part("SIS2024-03", gt_timeseries.NAME)
+        self.assertEqual(part["view"]["mode"], "full")
+        self.assertTrue(gt_profile.NAME in self.stores["SIS2024-03"]["parts"])
+        self.assertTrue(self.part("SIS2024-03", gt_profile.NAME)["store"]["keys"])
+
+    def test_zoom_refetch(self):
+        """Full zoom: /raw for the window only (one request), the traces patched by key; Daily zoom: no request"""
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full")
+        view = self.part("SIS2024-03", gt_timeseries.NAME)["view"]
+        n = len(self.measurements())
+        r = self.zoom("SIS2024-03", {"xaxis.range[0]": "2024-10-15 00:00:00", "xaxis.range[1]": "2024-10-16 00:00:00"},
+                      view)
+        raw = self.measurements("raw")[-1]
+        self.assertEqual(len(self.measurements()), n + 1)
+        self.assertEqual((raw["start"], raw["end"]), ("2024-10-15T00:00:00Z", "2024-10-16T00:00:00Z"))
+        self.assertEqual(raw["installation"], "SIS2024-03")
+        patch = r[sid({"card": gt_timeseries.NAME, "scope": "SIS2024-03", "part": "graph"})]["figure"]
+        self.assertIn("__dash_patch_update", patch)
+        xs = [op["params"]["value"] for op in patch["operations"] if op["location"][-1] == "x"]
+        self.assertEqual(len(xs), 3)
+        self.assertTrue(all(x[0] >= "2024-10-15" and x[-1] <= "2024-10-16T00:00:00" for x in xs))
+        # Daily: the zoom is only recorded
+        self.open(model, "SIS2026-02")
+        daily_view = self.part("SIS2026-02", gt_timeseries.NAME)["view"]
+        n = len(self.measurements())
+        r = self.zoom("SIS2026-02", {"xaxis.range": ["2026-09-20", "2026-09-21"]}, daily_view)
+        self.assertEqual(len(self.measurements()), n)
+        self.assertNotIn(sid({"card": gt_timeseries.NAME, "scope": "SIS2026-02", "part": "graph"}), r)
+
+    def test_switch_keeps_zoom(self):
+        """the Daily/Full switch keeps a zoom: Daily zoomed, then Full loads /raw for that window only"""
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
+        view = self.part("SIS2024-03", gt_timeseries.NAME)["view"]
+        r = self.zoom("SIS2024-03", {"xaxis.range[0]": "2024-10-15 06:00:00", "xaxis.range[1]": "2024-10-16 06:00:00"},
+                      view)
+        key_patch = r[sid(data.key_id("SIS2024-03"))]["data"]
+        self.key_state["SIS2024-03"]["window"] = key_patch["operations"][0]["params"]["value"]
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full")
+        raw = self.measurements("raw")
+        self.assertEqual(len(raw), 1)
+        self.assertEqual((raw[0]["start"], raw[0]["end"]), ("2024-10-15T06:00:00Z", "2024-10-16T06:00:00Z"))
+
+
+class CardsTest(BoreholeCase):
+    def test_profile_part(self):
+        """the profile part: the v2 profile store of the tab's daily ground temperatures (3 depths, the drawing template), the slider on the last day"""
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
+        part = self.part("SIS2024-03", gt_profile.NAME)
+        store, setup = part["store"], part["setup"]
+        self.assertEqual(store["labels"], ["-0.10 m", "-0.25 m", "-0.50 m"])
+        self.assertIn("draw", store)
+        self.assertIn("Borehole SIS2024-03", store["source"])
+        self.assertFalse(setup["hidden"])
+        self.assertEqual((setup["min"], setup["max"], setup["value"]),
+                         (store["first"], store["first"] + store["n"] - 1, store["first"] + store["n"] - 1))
+
+    def test_profile_full_error(self):
+        """Full: a failed /daily for the profile: the time series is shown, profile and trumpet say why"""
+        model = self.model()
+        req = self.request_of(self.show(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full"), "SIS2024-03")
+        with mock.patch.object(self.client, "installation_daily",
+                               side_effect=api_client.ApiError(v2_texts.API_INVALID, "test")):
+            self.load(req, "SIS2024-03")
+        self.assertIsNotNone(self.part("SIS2024-03", gt_timeseries.NAME)["view"])
+        self.assertEqual(self.part("SIS2024-03", gt_profile.NAME)["setup"]["note"],
+                         v2_texts.PROFILE_ERROR.format(reason=v2_texts.API_INVALID))
+        self.assertEqual(self.part("SIS2024-03", trumpet.NAME)["note"],
+                         texts.TRUMPET_ERROR.format(reason=v2_texts.API_INVALID))
+
+    def test_trumpet_no_year(self):
+        """the trumpet card without a whole hydrological year in the data: a note, no figures, no request of its own"""
+        model = self.model()
+        self.open(model, "SIS2024-03")
+        part = self.part("SIS2024-03", trumpet.NAME)
+        self.assertNotIn("figures", part)
+        self.assertEqual(part["note"], texts.TRUMPET_NO_YEAR.format(start=PERIOD[0], end=PERIOD[1]))
+
+    def test_trumpet_figures(self):
+        """the trumpet card: years wholly in the period, the default the last complete one, one figure per year"""
+        days = np.arange(np.datetime64("2023-08-01"), np.datetime64("2025-10-01"))
+        selected = []
+        for n, z in enumerate((-0.5, -1.0, -2.0)):
+            t = np.arange(len(days))
+            mean = -2.0 - n + (3.0 - n) * np.sin(2 * np.pi * t / 365.0)
+            s = api_client.DailySeries({"key": f"k{n}", "timeseries_name": "GroundTemperature", "relative_z": z,
+                                        "unit": "C"}, days, mean, mean - 0.2, mean + 0.2, np.full(len(days), 8))
+            selected.append((f"k{n}", s))
+        req = data.Request(data={}, scope="B1", station="S", label="Borehole B1", logger_value="all:M", logger=None,
+                           start=dt.date(2023, 8, 1), end=dt.date(2025, 9, 30), mode="daily", cards=[], devices=[])
+        loaded = data.Loaded(req=req, mode="daily", series=dict(selected), changes=[], loggers=[],
+                             shown=(None, None), home=(None, None), period=(None, None), daily=dict(selected),
+                             daily_range=(req.start, req.end))
+        part = trumpet.store_part(loaded)
+        self.assertEqual([o["value"] for o in part["options"]], [2023, 2024])
+        self.assertEqual(part["default"], 2024)
+        self.assertEqual(set(part["figures"]), {"2023", "2024"})
+        fig = part["figures"]["2024"]
+        self.assertEqual([t["name"] for t in fig["data"]], ["Maximum", "Minimum", "Average"])
+        self.assertIn("B1", fig["layout"]["legend"]["title"]["text"])
+        self.assertEqual(trumpet.whole_years([2023, 2024], dt.date(2023, 8, 2), dt.date(2025, 7, 31)), [2024])
+
+    def test_registered(self):
+        """the cards are registered (tabs.MODULES) with their clientside drawing: copy from the tab store, profile (v2's profile.js), trumpet year; v3 links profile.js"""
+        for name in (gt_timeseries.NAME, gt_profile.NAME, trumpet.NAME):
+            self.assertIs(tabs.card(name), {"gt_timeseries": gt_timeseries, "gt_profile": gt_profile,
+                                            "trumpet": trumpet}[name])
+        deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
+        clientside = [d for d in deps if d.get("clientside_function")]
+        inputs = [" ".join(i["id"] for i in d["inputs"]) for d in clientside]
+        self.assertEqual(sum("tab-store" in i for i in inputs), 3)        # the three copies
+        self.assertEqual(sum('"part":"day"' in i for i in inputs), 1)     # the profile drawing
+        self.assertEqual(sum('"part":"year"' in i for i in inputs), 1)    # the trumpet year
+        body = self.http.get(v3.URL_PREFIX).get_data(as_text=True)
+        self.assertRegex(body, r'src="/app/nuki/assets/profile\.js\?m=\d+"')
+        self.assertIn("nuki.profile", gt_profile.DRAW_JS)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -37,14 +37,27 @@ The page's components a card may use (``v3.layout``): ``mast``, ``logger``, ``pe
 
 The per-tab data store
 ----------------------
-Each tab (scope) has one ``dcc.Store`` with id ``tabs.store_id(scope)`` =
-``{"card": "tab-store", "scope": scope}``, outside the tab content, so it outlives a switch
-of tabs (it is made anew when the mast changes, which also clears a tab's comparison picks).
-Its data is ``None`` (nothing loaded) or ``{"key": tabs.cache_key(...), ...}``: the key is
-(scope, logger, start, end, mode). A card's data callback reads the store first and fetches
-only when the key differs from the current selection, then writes the store; the tab's other
-cards (profile, trumpet) draw from the store without a request. Only the active tab's cards
-exist (lazy loading), so only the active tab fetches.
+Each tab (scope) has a data store ``tabs.store_id(scope)`` = ``{"card": "tab-store", "scope":
+scope}`` and a small key store ``tabs.key_id(scope)``, outside the tab content, so they
+outlive a switch of tabs (made anew when the mast changes, which also clears a tab's
+comparison picks). The data is ``None`` (nothing loaded) or ``{"key": tabs.cache_key(...),
+"parts": {card name: part}, ...}``: the key is (scope, logger, start, end, mode).
+
+The loading is shared, in ``v3.cards.data`` (read its docstring): one loader callback per page
+fetches the active tab's data when its key store holds another key than the tab's request
+(``tabs.FETCHERS`` picks the fetch function by kind), and asks every card module of the tab
+for its part. A card that draws from the tab's data adds to the interface above:
+
+    store_part(loaded: data.Loaded) -> dict      (optional)
+        The card's part of the tab store (JSON: figures as dicts, the zoom view, ...),
+        computed on the server once per load. Cards draw it in the browser with a clientside
+        callback (``data.copy_js``: Input the tab store, State the tab's request), so
+        switching back to a tab draws it again without any request.
+    NEEDS_DAILY: bool                            (optional, default False)
+        The card needs daily data also in Full mode (profile, trumpet): the fetcher then adds
+        one /daily request set for the loaded range.
+
+Only the active tab's content exists (lazy loading), so only the active tab fetches.
 
 Which cards a tab gets is decided in ``v3.tabs`` (by installation kind); a card name without
 a module yet is shown as the ``placeholder`` card.
@@ -57,9 +70,12 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class PageContext:
     """What a card's callbacks need from the page, given to ``register`` once:
-    ``client`` the process's api_client.Client, ``url_prefix`` the page's prefix."""
+    ``client`` the process's api_client.Client, ``url_prefix`` the page's prefix,
+    ``download_budget_s`` the download's time budget (None: DOWNLOAD_TIME_BUDGET_S of
+    config.settings, read at each download, as on the v2 page)."""
     client: object
     url_prefix: str
+    download_budget_s: float | None = None
 
 
 @dataclass(frozen=True)

@@ -17,8 +17,11 @@ nginx's ``location /app/nuki/`` (dtu_sus_web_server) covers the subpath: no depl
 Static files: app/v3/assets/ (v3.css: the tabs and placeholder cards) is served by this app
 under /app/nuki/v3/assets/. Bootstrap and the page style are v2's files, served by the v2 app
 under /app/nuki/assets/, linked here as same-origin stylesheets (``V2_STYLESHEETS``, before
-the v3 assets), so the vendored Bootstrap exists once. plotly.js and the Dash renderer come
-from the installed packages (serve_locally): nothing is loaded from a third-party server.
+the v3 assets), so the vendored Bootstrap exists once. The same for v2's assets/profile.js
+(``v2_scripts``, an external script of this app): the profile card's clientside drawing
+(``dash_clientside.nuki.profile``) and the day slider's tooltip (``dccFunctions.nukiDay``).
+plotly.js and the Dash renderer come from the installed packages (serve_locally): nothing is
+loaded from a third-party server.
 
 Modules: layout (ids), callbacks (data flow), tabs (which tabs and cards), texts (wording),
 cards/ (the card interface and the card modules), plots/ (pure figure builders, T4).
@@ -49,6 +52,12 @@ def v2_stylesheets() -> list:
     return out
 
 
+def v2_scripts() -> list:
+    """v2's assets/profile.js, as the v2 app serves it (with the ?m= cache buster)."""
+    path = v2.ASSETS / "profile.js"
+    return [f"{v2.URL_PREFIX}assets/profile.js?m={int(path.stat().st_mtime)}"]
+
+
 def add_slash_redirect(server):
     """/app/nuki/v3 -> 301 /app/nuki/v3/ (without it, v2's catch-all serves the v2 page)."""
     server.add_url_rule(URL_PREFIX.rstrip("/"), "v3_page_noslash", lambda: redirect(URL_PREFIX, 301))
@@ -69,6 +78,7 @@ def create_app(server, client: api_client.Client | None = None) -> Dash:
         routes_pathname_prefix=URL_PREFIX,
         assets_folder=str(ASSETS),
         external_stylesheets=v2_stylesheets(),
+        external_scripts=v2_scripts(),
         serve_locally=True,
         meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
     )

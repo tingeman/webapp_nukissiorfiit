@@ -50,3 +50,31 @@ CARD_TITLES = {
     "download": "Download",
 }
 CARD_PLACEHOLDER = "This card is under construction."
+CARD_LOADING = "Loading the data…"      # a card while its tab's data is being loaded
+
+# ---- tab data (v3/cards/data.py) -----------------------------------------------------------------
+TAB_NO_DATA = "No data at this installation between {start} and {end}."
+# Full: the kind of the extra /daily request in the info line (v2: INFO_KIND_PROFILE)
+INFO_KIND_DAILY = "daily, for the profile and the trumpet plot"
+
+# ---- borehole cards (T5) ----------------------------------------------------------------------
+GT_NO_DATA = "No ground temperature data at this installation in the chosen period."
+PROFILE_NO_GROUND = ("No ground temperature data at this installation in the chosen period, so "
+                     "there is no profile.")
+TRUMPET_YEAR = "Hydrological year (1 August to 31 July)"
+TRUMPET_NO_DATA = ("No ground temperature data at this installation in the chosen period, so "
+                   "there is no trumpet plot.")
+TRUMPET_NO_YEAR = ("The trumpet plot needs a whole hydrological year (1 August to 31 July) of "
+                   "daily data; the data loaded runs from {start} to {end}. Choose a longer "
+                   "period (in Daily mode: Full loads at most one year).")
+TRUMPET_ERROR = "The daily data for the trumpet plot could not be loaded. {reason}"
+
+# ---- download card (station level, below the tabs) -------------------------------------------
+# v2's wording: the same form, and v2.download / v2.callbacks.download_file write the messages
+DOWNLOAD_INTRO = _v2.DOWNLOAD_INTRO
+DOWNLOAD_FROM = _v2.DOWNLOAD_FROM
+DOWNLOAD_TO = _v2.DOWNLOAD_TO
+DOWNLOAD_LOGGERS = _v2.DOWNLOAD_LOGGERS
+DOWNLOAD_ALL = _v2.DOWNLOAD_ALL
+DOWNLOAD_BUTTON = _v2.DOWNLOAD_BUTTON
+DOWNLOAD_RUNNING = _v2.DOWNLOAD_RUNNING

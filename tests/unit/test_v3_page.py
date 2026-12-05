@@ -180,11 +180,13 @@ class RoutingTest(unittest.TestCase):
         used = set()
         for key, cb in app.v3_app.callback_map.items():
             for part in key.strip(".").split("..."):
-                used.add(re.sub(r"@[0-9a-f]+$", "", part).rsplit(".", 1)[0])
-            used.update(d["id"] for d in cb.get("inputs", []) + cb.get("state", []) if isinstance(d["id"], str))
+                if not part.startswith("{"):        # dict ids (cards, tab stores): pattern-matching
+                    used.add(re.sub(r"@[0-9a-f]+$", "", part).rsplit(".", 1)[0])
+            used.update(d["id"] for d in cb.get("inputs", []) + cb.get("state", []) if isinstance(d["id"], str) and not d["id"].startswith("{"))
         self.assertLessEqual(used, layout_ids)
-        self.assertEqual({cb["callback"].__module__ for cb in app.v3_app.callback_map.values() if "callback" in cb},
-                         {"v3.callbacks"})
+        v3_modules = {cb["callback"].__module__ for cb in app.v3_app.callback_map.values() if "callback" in cb}
+        self.assertIn("v3.callbacks", v3_modules)
+        self.assertTrue(all(m.startswith("v3.") for m in v3_modules), v3_modules)
         self.assertEqual({cb["callback"].__module__ for cb in app.v2_app.callback_map.values() if "callback" in cb},
                          {"v2.callbacks"})
 
@@ -258,10 +260,12 @@ class V3PageCase(ApiTestCase):
                          [("model", "data", model), ("logger", "value", logger)],
                          state=[("tabs", "value", current)])
 
-    def show(self, scope, model, logger):
+    def show(self, scope, model, logger, start="2024-10-14", end="2026-09-23", resolution="daily"):
         return self.call([("tab-content", "children")],
-                         [("tabs", "value", scope), ("model", "data", model), ("logger", "value", logger)],
-                         changed="tabs.value")["tab-content"]["children"]
+                         [("tabs", "value", scope), ("tab-stores-rev", "data", (model or {}).get("station")),
+                          ("logger", "value", logger), ("period", "start_date", start),
+                          ("period", "end_date", end), ("resolution", "value", resolution)],
+                         state=[("model", "data", model)], changed="tabs.value")["tab-content"]["children"]
 
     def measurement_requests(self):
         return [p for path, p in self.server.requests if "/measurements/" in path]
@@ -342,11 +346,13 @@ class TabsTest(V3PageCase):
         self.assertEqual(self.show(None, None, None), texts.TABS_EMPTY)
 
     def test_stores(self):
-        """one empty data store per tab, with the dict id {"card": "tab-store", "scope": ...}"""
-        r = self.call([("tab-stores", "children")], [("model", "data", self.model())])
+        """one empty data store and one key store per tab, with the dict ids {"card": "tab-store" / "tab-key", "scope": ...}"""
+        r = self.call([("tab-stores", "children"), ("tab-stores-rev", "data")], [("model", "data", self.model())])
         stores = r["tab-stores"]["children"]
         self.assertEqual([s["props"]["id"] for s in stores],
-                         [tabs.store_id(s) for s in ("SIS2024-03", "SIS2026-02", MAST_M9, tabs.DEVICES)])
+                         [f(s) for s in ("SIS2024-03", "SIS2026-02", MAST_M9, tabs.DEVICES)
+                          for f in (tabs.store_id, tabs.key_id)])
+        self.assertEqual(r["tab-stores-rev"]["data"], M9)
         self.assertTrue(all(s["type"] == "Store" and s["props"].get("data") is None for s in stores))
         self.assertEqual(tabs.cache_key("SIS2024-03", ALL_M9, "2024-10-14", "2026-09-23", "daily"),
                          ["SIS2024-03", ALL_M9, "2024-10-14", "2026-09-23", "daily"])
@@ -354,10 +360,12 @@ class TabsTest(V3PageCase):
 
 class TabContentTest(V3PageCase):
     def cards_of(self, content):
-        return [i for i in ids_of(content) if isinstance(i, dict) and i.get("card") != "tab-store"]
+        """The ids of the cards (their outer component: {"card", "scope"} only)."""
+        return [i for i in ids_of(content) if isinstance(i, dict) and set(i) == {"card", "scope"}
+                and not i["card"].startswith("tab-")]
 
     def test_borehole_tab(self):
-        """a borehole tab: header with its decommissioning dates, placeholder cards gt_timeseries, gt_profile, trumpet of that scope only"""
+        """a borehole tab: header with its decommissioning dates, the cards gt_timeseries, gt_profile, trumpet of that scope only"""
         content = self.show("SIS2024-03", self.model(), ALL_M9)
         self.assertEqual(self.cards_of(content), [{"card": n, "scope": "SIS2024-03"}
                                                   for n in ("gt_timeseries", "gt_profile", "trumpet")])
@@ -365,7 +373,6 @@ class TabContentTest(V3PageCase):
         self.assertIn("SIS2024-03 · Borehole", text)
         self.assertIn(texts.TAB_DECOMMISSIONED.format(start="2024-08-22", end="2026-09-01"), text)
         self.assertIn(texts.CARD_TITLES["gt_profile"], text)
-        self.assertIn(texts.CARD_PLACEHOLDER, text)
 
     def test_mast_and_devices_tabs(self):
         """the mast tab gets the generic_lines card, Recording devices the devices card"""

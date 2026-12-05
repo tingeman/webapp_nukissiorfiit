@@ -7,8 +7,11 @@ Component ids (string ids are the page's; the cards' ids are dicts, see v3/cards
     url              page location; its first render loads the mast catalogue
     masts            dcc.Store: the mast list, a mast with its "loggers" once chosen (as v2)
     model            dcc.Store: the chosen mast's station model (api_client.station_model)
-    tab-stores       holds one dcc.Store per tab, id tabs.store_id(scope), made anew for
-                     each station model (the per-tab data cache)
+    tab-stores       holds two dcc.Stores per tab, ids tabs.store_id(scope) and
+                     tabs.key_id(scope), made anew for each station model (the per-tab data
+                     cache, v3/cards/data.py)
+    tab-stores-rev   dcc.Store: set with tab-stores (the station), so the tab content is
+                     built after the new stores exist
     banner           the "under construction" note, with a link to the current page
     masts-message    problem with the mast list, the mast's loggers or its station model
     mast, logger, period, resolution   the controls, v2's (v2.layout.controls); the
@@ -76,20 +79,27 @@ def tab_header(tab):
     return html.Div(children)
 
 
-def tab_content(model, scope, logger_value):
-    """The content of one tab: header and cards (none when the tab is disabled)."""
+def tab_content(model, scope, logger_value, status=None):
+    """The content of one tab: header, ``status`` (the tab's data request and status, see
+    v3/cards/data.py; left out when None or when the tab is disabled) and cards (none when the
+    tab is disabled)."""
     tab = tabs.tab_context(model, scope, logger_value)
     if tab.installation is None and scope != tabs.DEVICES:
         return texts.TABS_EMPTY
     children = [tab_header(tab)]
     if not tab.disabled:
+        if status is not None:
+            children.append(status)
         children += [tabs.card(name).layout(scope, tab) for name in tabs.card_names(scope, tab.kind)]
     return html.Div(children, className="nuki-v3-tab")
 
 
 def tab_stores(model):
-    """One empty data store per tab of the station model."""
-    return [dcc.Store(id=tabs.store_id(it["scope"]), data=None) for it in tabs.tab_items(model, None)]
+    """Two empty stores per tab of the station model: its data store (tabs.store_id) and its
+    key store (tabs.key_id), see v3/cards/data.py."""
+    return [store for it in tabs.tab_items(model, None)
+            for store in (dcc.Store(id=tabs.store_id(it["scope"]), data=None),
+                          dcc.Store(id=tabs.key_id(it["scope"]), data=None))]
 
 
 def build(current_url: str):
@@ -99,6 +109,7 @@ def build(current_url: str):
         dcc.Store(id="masts"),
         dcc.Store(id="model"),
         html.Div(id="tab-stores"),
+        dcc.Store(id="tab-stores-rev"),
         html.Header(dbc.Container([
             html.H1(texts.TITLE, className="nuki-title"),
             html.Div([dbc.Badge(texts.BADGE, color="warning", className="text-dark me-2"),

@@ -16,8 +16,11 @@ Data flow:
    Model or logger -> ``tabs``: the tabs (labels, disabled for a single logger that never
    recorded the installation), the active tab kept while it is enabled, else the first
    enabled one; ``tabs-note`` while some are disabled.
-5. Active tab (or model, logger) -> ``tab-content``: the active tab's header and cards
-   only (lazy: the other tabs' cards do not exist, so they fetch nothing).
+5. Active tab, logger, period or Daily/Full (after the new stores, ``tab-stores-rev``) ->
+   ``tab-content``: the active tab's header, its data request and status, and its cards
+   only (lazy: the other tabs' cards do not exist, so they fetch nothing). The tab's data:
+   v3/cards/data.py (the loader runs on the new content; it fetches only when the tab's key
+   store holds another key).
 """
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ from v2 import api_client
 from v2 import callbacks as v2_callbacks
 
 from . import layout, tabs, texts
-from .cards import PageContext
+from .cards import PageContext, data
 
 logger = logging.getLogger("nuki.v3")
 
@@ -57,6 +60,23 @@ def tab_children(items) -> list:
     return [dcc.Tab(label=it["label"], value=it["scope"], disabled=it["disabled"],
                     className="nuki-v3-tab-label", disabled_className="nuki-v3-tab-disabled")
             for it in items]
+
+
+def tab_content(model, scope, logger_value, start, end, resolution):
+    """The active tab's content: header, the data request and status (a tab with a fetcher,
+    v3/cards/data.py), cards; texts.TABS_EMPTY without a model or tab."""
+    if not model or scope is None:
+        return texts.TABS_EMPTY
+    tab = tabs.tab_context(model, scope, logger_value)
+    fetch = tabs.fetcher_of(scope, tab.kind)
+    status = None
+    if fetch and not tab.disabled:
+        inst = tab.installation or {}
+        req = data.request(model, scope, logger_value, start, end, resolution,
+                           tabs.card_names(scope, tab.kind), fetch,
+                           label=inst.get("prefix") or inst.get("label") or scope)
+        status = data.status(scope, req)
+    return layout.tab_content(model, scope, logger_value, status)
 
 
 def register(app, client: api_client.Client, url_prefix: str = ""):
@@ -107,10 +127,11 @@ def register(app, client: api_client.Client, url_prefix: str = ""):
 
     @app.callback(
         Output("tab-stores", "children"),
+        Output("tab-stores-rev", "data"),
         Input("model", "data"),
     )
     def make_stores(model):
-        return layout.tab_stores(model)
+        return layout.tab_stores(model), (model or {}).get("station")
 
     @app.callback(
         Output("tabs", "children"),
@@ -128,15 +149,18 @@ def register(app, client: api_client.Client, url_prefix: str = ""):
     @app.callback(
         Output("tab-content", "children"),
         Input("tabs", "value"),
-        Input("model", "data"),
+        Input("tab-stores-rev", "data"),        # after make_stores: the stores exist
         Input("logger", "value"),
+        Input("period", "start_date"),
+        Input("period", "end_date"),
+        Input("resolution", "value"),
+        State("model", "data"),
     )
-    def show_tab(scope, model, logger_value):
-        if not model or scope is None:
-            return texts.TABS_EMPTY
-        return layout.tab_content(model, scope, logger_value)
+    def show_tab(scope, _stores, logger_value, start, end, resolution, model):
+        return tab_content(model, scope, logger_value, start, end, resolution)
 
     page = PageContext(client=client, url_prefix=url_prefix)
+    data.register(app, page, tabs.card)
     for module in tabs.all_card_modules():
         module.register(app, page)
 
