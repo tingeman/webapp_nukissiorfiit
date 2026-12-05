@@ -1,4 +1,4 @@
-"""Texts of the v3 page (docs/plan/PLAN_v3-layout.md): one place for its wording, as
+"""Texts of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md): one place for its wording, as
 app/v2/texts.py for the v2 page. The controls (mast, logger, period, Daily/Full) are v2's
 (``v2.layout.controls``) and keep v2's texts; the API problems are v2's too (``str(ApiError)``).
 

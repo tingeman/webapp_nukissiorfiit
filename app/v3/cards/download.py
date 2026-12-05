@@ -1,4 +1,4 @@
-"""The download card (docs/plan/PLAN_v3-layout.md, "Download", T9): station level, below the
+"""The download card (docs/archive/PLAN_v3-layout_COMPLETE.md, "Download", T9): station level, below the
 tabs (scope ``tabs.STATION``). The same form and behaviour as the v2 page's download card
 (``v2.layout.download_section``): the year range, the "toggle all" box, one checkbox per
 recording device (logger) of the chosen mast, the button; the .xlsx comes from

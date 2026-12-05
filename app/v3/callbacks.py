@@ -1,4 +1,4 @@
-"""Callbacks of the v3 page (docs/plan/PLAN_v3-layout.md, T3).
+"""Callbacks of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T3).
 
 ``register(app, client)`` attaches them with ``app.callback`` to the v3 Dash instance only
 (never the global ``dash.callback``: see v2/callbacks.py), then lets every card module

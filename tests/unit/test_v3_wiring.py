@@ -1,4 +1,4 @@
-"""Unit tests of the wiring of the v3 page's pattern-matching callbacks (PLAN_v3-layout.md T10
+"""Unit tests of the wiring of the v3 page's pattern-matching callbacks (PLAN_v3-layout_COMPLETE.md T10
 review, finding 8): what Dash's renderer does with them in the browser, emulated against the
 layout that each tab's content (and the per-tab stores) really make.
 

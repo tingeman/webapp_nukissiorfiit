@@ -1,4 +1,4 @@
-"""The ground temperature profile (v3, PLAN_v3-layout.md T4): a stable v3 entry point over
+"""The ground temperature profile (v3, PLAN_v3-layout_COMPLETE.md T4): a stable v3 entry point over
 ``v2.profile.store_data`` and ``v2.figures.profile_spec``. The browser draws the profile of
 any day from the store (v2's assets/profile.js); nothing is computed here beyond v2.
 

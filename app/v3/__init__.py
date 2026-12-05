@@ -1,5 +1,5 @@
 """The v3 page (installation tabs, modular plot cards), under construction, at /app/nuki/v3/:
-see docs/plan/PLAN_v3-layout.md. It is developed next to the current page (app/v2/, at
+see docs/archive/PLAN_v3-layout_COMPLETE.md. It is developed next to the current page (app/v2/, at
 /app/nuki/), which it doesn't change and which doesn't link to it.
 
 ``app.py`` calls ``create_app(server, client)`` once, after ``v2.create_app``, on the same

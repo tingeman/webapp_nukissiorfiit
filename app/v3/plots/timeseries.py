@@ -1,4 +1,4 @@
-"""Time series rows with linked x, plus an optional comparison row (v3, PLAN_v3-layout.md T4).
+"""Time series rows with linked x, plus an optional comparison row (v3, PLAN_v3-layout_COMPLETE.md T4).
 
 A thin layer over ``v2.figures``: the rows and their drawing are v2's (``figures.rows``,
 ``figures.data_figure``); this module adds
@@ -21,7 +21,7 @@ cut off in the 150 px right margin, and with a right-hand axis a legend right of
 would overlap that axis' tick labels on narrow screens (a paper fraction is not a pixel
 offset).
 
-Adding the comparison row to a figure drawn before (PLAN_v3-layout.md T8: a pick change must
+Adding the comparison row to a figure drawn before (PLAN_v3-layout_COMPLETE.md T8: a pick change must
 not refetch the tab's own series, which are not kept on the server):
 
     base_geometry(rows_, fig, keys)            -> what the overlay needs of a base figure (JSON)

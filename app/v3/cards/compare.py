@@ -1,4 +1,4 @@
-"""The comparison axis of the time series cards (PLAN_v3-layout.md T8, Goal 4): a searchable
+"""The comparison axis of the time series cards (PLAN_v3-layout_COMPLETE.md T8, Goal 4): a searchable
 multi-select "Compare with…" in the card header (gt_timeseries, generic_lines), at most 2
 series of the station (``api_client.station_model``'s "series" items), drawn as one more row
 at the bottom of the card's figure (same figure: linked x), with a right-hand axis for a

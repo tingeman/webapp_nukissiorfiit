@@ -1,4 +1,4 @@
-"""Tab data loading of the v3 page (docs/plan/PLAN_v3-layout.md, T5), shared by every tab.
+"""Tab data loading of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T5), shared by every tab.
 
 One server callback (``load_tab``) loads the data of the active tab, one Full-mode zoom
 callback per graph card (``register_zoom``) refetches the visible window; the cards draw from

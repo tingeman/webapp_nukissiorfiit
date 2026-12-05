@@ -1,5 +1,5 @@
 """The generic line card of the mast tab and of any installation kind other than borehole
-(PLAN_v3-layout.md T6): every time series of the installation as basic line plots, one panel
+(PLAN_v3-layout_COMPLETE.md T6): every time series of the installation as basic line plots, one panel
 per unit group (``v3.plots.lines.panels``: all inclination angles share one panel), linked x,
 Daily means (with the min/max band) or Full resolution, the logger change markers of All
 loggers, and in Full mode the refetch of the visible window on zoom or pan

@@ -1,4 +1,4 @@
-"""Layout of the v3 page (docs/plan/PLAN_v3-layout.md, T3). Like the v2 layout it makes no API
+"""Layout of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T3). Like the v2 layout it makes no API
 call: the mast list, the station model and the tabs are filled by callbacks after the page
 has loaded, so GET /app/nuki/v3/ never depends on the API.
 

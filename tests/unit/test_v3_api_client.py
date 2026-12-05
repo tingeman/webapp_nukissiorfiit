@@ -1,4 +1,4 @@
-"""Unit tests of the v3 data access in app/v2/api_client.py (docs/plan/PLAN_v3-layout.md T2),
+"""Unit tests of the v3 data access in app/v2/api_client.py (docs/archive/PLAN_v3-layout_COMPLETE.md T2),
 against the stub monitoring_db API (tests/fake_api.py): the station model (installations,
 devices and their device sensors, the "Compare with..." series), the installation-scoped
 daily fetches (chunks, parallel cap, logger narrowing, splitting by logger for join.py), the

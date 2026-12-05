@@ -1,4 +1,4 @@
-"""The ground temperature time series card of a borehole tab (PLAN_v3-layout.md T5): v2's
+"""The ground temperature time series card of a borehole tab (PLAN_v3-layout_COMPLETE.md T5): v2's
 ground temperature row for this installation (``v3.plots.timeseries``, rows filtered to
 "ground"), Daily means or Full resolution, the logger (and borehole) change markers of All
 loggers, and in Full mode the refetch of the visible window on zoom or pan

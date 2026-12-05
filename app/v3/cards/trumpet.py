@@ -1,4 +1,4 @@
-"""The annual trumpet plot card of a borehole tab (PLAN_v3-layout.md T5): a year picker and the
+"""The annual trumpet plot card of a borehole tab (PLAN_v3-layout_COMPLETE.md T5): a year picker and the
 trumpet curve of that hydrological year (``v3.plots.trumpet``, ported from webapp_grl_tsp),
 from the tab's daily ground temperatures: no request of its own (``NEEDS_DAILY``: in Full
 mode the loader's extra /daily of the loaded range, shared with the profile card).

@@ -1,5 +1,5 @@
 """Generic line panels: every time series of an installation or a recording device (v3,
-PLAN_v3-layout.md T4), for the mast/generic tab and the Recording devices tab.
+PLAN_v3-layout_COMPLETE.md T4), for the mast/generic tab and the Recording devices tab.
 
     panels(series)                          -> [figures.Row], one panel per unit group
     figure(panels_, mode, revision, ...)    -> (figure, trace keys, bin seconds)

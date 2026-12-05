@@ -1,4 +1,4 @@
-"""The ground temperature profile card of a borehole tab (PLAN_v3-layout.md T5): v2's profile
+"""The ground temperature profile card of a borehole tab (PLAN_v3-layout_COMPLETE.md T5): v2's profile
 card (day slider, envelope choice, drawn in the browser), from the tab's daily data
 (``v3.plots.profile``).
 

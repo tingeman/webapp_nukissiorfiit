@@ -1,6 +1,6 @@
 # Plan: v3 page layout (installation tabs, modular plot cards)
 
-Status: **approved (2026-12-05)**. Roadmap: R13 (new); touches R10 (profile next to the time series). Branch: `agent-v3-layout` (from `develop/main`).
+Status: **complete (2026-12-05)**. Roadmap: R13 (new); touches R10 (profile next to the time series). Branch: `agent-v3-layout` (from `develop/main`).
 
 ## Goal
 

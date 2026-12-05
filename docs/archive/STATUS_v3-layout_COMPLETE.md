@@ -1,9 +1,9 @@
 # Status: v3 page layout (installation tabs, modular plot cards)
 
-Plan: [PLAN_v3-layout.md](PLAN_v3-layout.md). Branch: `agent-v3-layout`.
+Plan: [PLAN_v3-layout_COMPLETE.md](PLAN_v3-layout_COMPLETE.md). Branch: `agent-v3-layout`.
 
 ## Now
-T11 (you): trial against a real backend (dev compose), then decide on a release. All agent tasks are done. Full mode confirmed fast on the dev backend (2026-12-05).
+Complete 2026-12-05. T11 done: you tried v3 on the dev backend (Full mode fast after the R14 workaround). Released in 2026.6 at `/app/nuki/v3/`, unlinked, `noindex` (your steps: [USER_STEPS_release-2026-6.md](../plan/USER_STEPS_release-2026-6.md)). Deferred items: roadmap R14 (v3 side), R15, R16.
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
@@ -15,6 +15,7 @@ T11 (you): trial against a real backend (dev compose), then decide on a release.
 - T6, T7 2026-12-05: mast/generic tab (`generic_lines`) and Recording devices tab (picker, one filtered request per chunk); one commit since they ran in parallel on shared files (`633aac1`)
 - T8 2026-12-05: comparison picker; the overlay row is built on the server from the picks only and composed with the stored figure in the browser (upload ~8 kB, answer ~42 kB per pick) (`2f33955`)
 - T10 2026-12-05: docs (`2538537`); independent review (7 findings) plus 2 browser-only wiring bugs found in headless Edge (no tab loaded), all fixed; wiring test emulating the renderer (`5fabac3`)
+- T11 2026-12-05: you tried v3 on the dev backend; `noindex` added (`97f9ebf`); plan archived, deferred items to roadmap R14-R16
 
 ## Open questions
 

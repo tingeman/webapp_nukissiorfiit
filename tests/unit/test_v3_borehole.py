@@ -1,4 +1,4 @@
-"""Unit tests of the borehole tab of the v3 page (docs/plan/PLAN_v3-layout.md, T5): the shared
+"""Unit tests of the borehole tab of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T5): the shared
 tab data loading (app/v3/cards/data.py: request, loader, key store, Full zoom) and the cards
 gt_timeseries, gt_profile and trumpet, driven over HTTP with Flask's test client against the
 stub monitoring_db API (tests/fake_api.py), as test_v3_page.py does. The clientside callbacks

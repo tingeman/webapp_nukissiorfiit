@@ -1,4 +1,4 @@
-"""Unit tests of the v3 page skeleton (app/v3/; docs/plan/PLAN_v3-layout.md, T3): the page at
+"""Unit tests of the v3 page skeleton (app/v3/; docs/archive/PLAN_v3-layout_COMPLETE.md, T3): the page at
 /app/nuki/v3/ on the production Flask server next to the v2 page (routing: the v2 catch-all
 does not shadow it, the v2 URLs and redirects are unchanged), its layout (banner, controls,
 tabs, the station-level placeholder card), and its callbacks driven over HTTP with Flask's

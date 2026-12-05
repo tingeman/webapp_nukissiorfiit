@@ -1,4 +1,4 @@
-"""Unit tests of the Recording devices tab of the v3 page (docs/plan/PLAN_v3-layout.md, T7): the
+"""Unit tests of the Recording devices tab of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T7): the
 devices card (app/v3/cards/devices.py: picker, line panels) and the "devices" fetcher of the
 shared tab loading (app/v3/cards/data.py: one filtered request per chunk of the picked
 device's device sensors), driven over HTTP with Flask's test client against the stub

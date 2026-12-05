@@ -1,4 +1,4 @@
-"""Unit tests of the comparison axis of the v3 page (docs/plan/PLAN_v3-layout.md, T8;
+"""Unit tests of the comparison axis of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T8;
 app/v3/cards/compare.py): the "Compare with…" picker of the gt_timeseries and generic_lines
 cards, the comparison overlay (``timeseries.comparison_overlay``, composed in the browser;
 here with its Python reference ``timeseries.compose``), the requests it makes (counted at the
@@ -371,7 +371,7 @@ class FollowTest(CompareCase):
 
 
 class RaceTest(CompareCase):
-    """Picks and loads that cross (PLAN_v3-layout.md T10 review): the picker always shows what
+    """Picks and loads that cross (PLAN_v3-layout_COMPLETE.md T10 review): the picker always shows what
     is drawn; a late answer never lands on another selection."""
 
     def test_late_pick_after_load(self):

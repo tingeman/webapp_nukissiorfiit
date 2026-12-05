@@ -1,4 +1,4 @@
-"""The annual trumpet figure of a borehole (v3, PLAN_v3-layout.md T4), pypf style.
+"""The annual trumpet figure of a borehole (v3, PLAN_v3-layout_COMPLETE.md T4), pypf style.
 
 ``trumpet_figure``, ``coverage_text``, ``legend_title``, ``year_band`` and ``empty_figure``
 are ported from webapp_grl_tsp/app/figures.py (8fd8a78, 2026-11-14) with only the imports and

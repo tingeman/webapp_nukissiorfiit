@@ -1,4 +1,4 @@
-"""Unit tests of the mast tab of the v3 page (docs/plan/PLAN_v3-layout.md, T6): the
+"""Unit tests of the mast tab of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T6): the
 generic_lines card (every time series of the installation, one panel per unit group) on the
 "installation" fetcher of the shared tab data loading (app/v3/cards/data.py), driven over
 HTTP with Flask's test client against the stub monitoring_db API (tests/fake_api.py), as

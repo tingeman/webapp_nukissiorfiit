@@ -1,4 +1,4 @@
-"""The Recording devices card (PLAN_v3-layout.md T7), the card of the Recording devices tab
+"""The Recording devices card (PLAN_v3-layout_COMPLETE.md T7), the card of the Recording devices tab
 (``tabs.DEVICES``): a device picker, then generic line panels (``v3.plots.lines``) of that
 device's device sensors (the sensors without an installation, whatever their role: its
 battery, ...; ``api_client.station_model``). Daily means or Full resolution, and in Full mode

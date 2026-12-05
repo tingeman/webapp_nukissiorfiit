@@ -1,4 +1,4 @@
-"""Pure figure builders of the v3 page (docs/plan/PLAN_v3-layout.md, T4).
+"""Pure figure builders of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, T4).
 
 Contract of every builder module here:
 

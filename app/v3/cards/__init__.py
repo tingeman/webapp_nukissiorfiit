@@ -1,4 +1,4 @@
-"""Card components of the v3 page (docs/plan/PLAN_v3-layout.md, "Module structure").
+"""Card components of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, "Module structure").
 
 A card is one titled box of the page (a time series, a profile, a download form, ...) that can
 be placed in any tab, or later on another page. Each card type is one module here; the figures

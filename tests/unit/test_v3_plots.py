@@ -1,5 +1,5 @@
 """Unit tests of the pure figure builders of the v3 page (app/v3/plots/, docs/plan/
-PLAN_v3-layout.md T4): time series rows with the comparison row, generic line panels, the
+PLAN_v3-layout_COMPLETE.md T4): time series rows with the comparison row, generic line panels, the
 profile store and the trumpet figure. Synthetic API payloads (the shapes of
 /api/v2/measurements/daily and /raw) are parsed with the v2 functions, so the builders get the
 same input as on the page; no Dash, no HTTP. Each test's docstring is its name in the test

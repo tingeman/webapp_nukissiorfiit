@@ -1,4 +1,4 @@
-"""The installation tabs of the v3 page (docs/plan/PLAN_v3-layout.md, "Tabs"): which tabs a
+"""The installation tabs of the v3 page (docs/archive/PLAN_v3-layout_COMPLETE.md, "Tabs"): which tabs a
 station has, which cards each tab gets, and the per-tab store. Plain functions (no Dash
 callbacks, no HTTP); ``v3.callbacks`` and ``v3.layout`` use them.
 

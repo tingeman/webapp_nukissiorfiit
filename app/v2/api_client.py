@@ -13,7 +13,7 @@ the column selection), which this module does not import.
     battery(series), ground_temperature(series), inclination(series), heading(series),
     sensor_temperature(series), weather(series, name)  -> [Selected, ...]
 
-For the v3 page (PLAN_v3-layout.md T2; one tab per installation of a station):
+For the v3 page (PLAN_v3-layout_COMPLETE.md T2; one tab per installation of a station):
 
     client.station_model(station)           -> station_model(metadata_v2(station), station)
     station_model(meta, station)            -> installations, devices, comparison series (JSON)
@@ -698,7 +698,7 @@ class Client:
         payloads, timings, wall = self._fetch("raw", params, pieces, deadline)
         return RawResult(payloads, timings, wall, _raw_series(payloads))
 
-    # ---- v3: station model, installation and filtered fetches (PLAN_v3-layout.md T2) ----
+    # ---- v3: station model, installation and filtered fetches (PLAN_v3-layout_COMPLETE.md T2) ----
 
     def station_model(self, station: str) -> dict:
         """``station_model`` of the station's cached v2 metadata (see there). Raises ApiError
@@ -881,7 +881,7 @@ def default_logger(mast: dict):
     return max(loggers, key=lambda lg: lg["last"])      # YYYY-MM-DDTHH:MM:SSZ sorts as time
 
 
-# ---- v3: station model and request parameters (no HTTP; PLAN_v3-layout.md T2) ----------------
+# ---- v3: station model and request parameters (no HTTP; PLAN_v3-layout_COMPLETE.md T2) ----------------
 
 KIND_ORDER = ("borehole", "mast")       # tab order; other kinds after these, "Recording devices" last
 INSTALLATION_PREFIX = {"borehole": "Borehole {label}", "mast": "Mast {label}"}

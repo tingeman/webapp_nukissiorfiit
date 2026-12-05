@@ -1,4 +1,4 @@
-"""Unit tests of the v3 download card (app/v3/cards/download.py; docs/plan/PLAN_v3-layout.md,
+"""Unit tests of the v3 download card (app/v3/cards/download.py; docs/archive/PLAN_v3-layout_COMPLETE.md,
 T9): the station-level card below the tabs, with v2's form and behaviour. A fresh v3 app per
 test with the card registered (``tabs.MODULES["download"]``, patched for the test until
 tabs.py registers it), its callbacks driven over HTTP (pattern-matching ids, scope
