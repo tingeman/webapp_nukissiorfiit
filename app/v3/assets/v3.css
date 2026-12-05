@@ -1,6 +1,6 @@
 /* v3 page style (app/v3/), on top of the v2 page's Bootstrap and style.css (linked from
    /app/nuki/assets/, see v3/__init__.py), which load first. Only what v3 adds: the
-   installation tabs and the placeholder cards. Prefix nuki-v3-. */
+   installation tabs, the placeholder cards and the time series cards' header. Prefix nuki-v3-. */
 
 .nuki-v3-tabs { border-bottom: 1px solid var(--nuki-card-border, #b9c1ca); }
 .nuki-v3-tab-label {
@@ -14,3 +14,23 @@
 }
 .nuki-v3-tab-content { min-height: 4rem; }
 .nuki-v3-placeholder { color: var(--nuki-muted, #6c757d); font-style: italic; }
+
+/* the time series cards' header: the title, then the "Compare with…" picker (T8) */
+.nuki-v3-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+.nuki-v3-card-header .nuki-card-title { margin-bottom: 0; }
+.nuki-v3-compare-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 22rem;
+  max-width: 36rem;
+}
+.nuki-v3-compare-label { color: var(--nuki-muted, #6c757d); white-space: nowrap; }
+.nuki-v3-compare { flex: 1 1 auto; min-width: 0; }

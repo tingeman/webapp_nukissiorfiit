@@ -53,6 +53,10 @@ for its part. A card that draws from the tab's data adds to the interface above:
         computed on the server once per load. Cards draw it in the browser with a clientside
         callback (``data.copy_js``: Input the tab store, State the tab's request), so
         switching back to a tab draws it again without any request.
+    own_series(item, scope) -> bool               (optional)
+        The card has a "Compare with…" picker (``v3.cards.compare``): whether a station
+        model series item is one of the card's own series (left out of the options). The
+        tab's request then carries the comparison items (``data.request(compare=...)``).
     NEEDS_DAILY: bool                            (optional, default False)
         The card needs daily data also in Full mode (profile, trumpet): the fetcher then adds
         one /daily request set for the loaded range.
@@ -87,12 +91,16 @@ class TabContext:
     installation  the installation entry of the station model (None for devices/station)
     logger        the logger dropdown's value (a logger value or "all:<mast>"), may be None
     disabled      the selected logger recorded nothing in this scope
+    series        the station model's series items recorded by the selected logger (all of
+                  them with All loggers): what a comparison picker may offer (T8,
+                  v3.cards.compare)
     """
     scope: str
     station: str | None = None
     installation: dict | None = field(default=None, hash=False)
     logger: str | None = None
     disabled: bool = False
+    series: tuple = field(default=(), hash=False)
 
     @property
     def kind(self) -> str | None:

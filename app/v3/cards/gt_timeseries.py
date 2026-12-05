@@ -13,26 +13,26 @@ Ids (``card_id(NAME, scope, part)``): "graph" (dcc.Graph), "view" (dcc.Store: wh
 needs, ``data.zoom_view``). The profile card (gt_profile) patches the graph's shapes (the
 day marker), so it expects this card in the same tab.
 
-Hook for T8 (comparison row): ``store_part`` passes ``loaded.comparison`` (0-2
-api_client.Selected, filled by the fetcher from the tab's picks) to ``timeseries.figure``;
-the picker itself goes into ``layout`` (the card header) in T8.
+Comparison (T8, ``v3.cards.compare``): the "Compare with…" picker in the card header offers
+the station's series without this borehole's ground temperatures (``own_series``); picks add
+a row at the bottom of the figure, drawn in the browser as an overlay of the stored figure,
+so a pick change fetches only the picked series. Ids: also "compare" (the picker).
 """
 from __future__ import annotations
 
-import json
-
 import dash_bootstrap_components as dbc
-from dash import MATCH, Input, Output, State, dcc, html
+from dash import MATCH, Input, State, dcc
 
 from v2 import figures
 from v2 import layout as v2_layout
 
 from .. import texts
 from ..plots import timeseries
-from . import TabContext, card_id, data
+from . import TabContext, card_id, compare, data
 
 NAME = "gt_timeseries"
 ROWS = ["ground"]           # the rows of figures.rows this card shows
+BAND = False                # v2's look: no min/max band
 
 
 def _empty(message: str):
@@ -42,7 +42,7 @@ def _empty(message: str):
 def layout(scope: str, tab: TabContext | None = None):
     empty = _empty(texts.CARD_LOADING)
     return dbc.Card(dbc.CardBody([
-        html.Div(texts.CARD_TITLES[NAME], className="nuki-card-title"),
+        compare.header(NAME, tab, scope, own_series),
         dcc.Store(id=card_id(NAME, scope, "view")),
         dcc.Loading(dcc.Graph(id=card_id(NAME, scope, "graph"), config=v2_layout.CONFIG,
                               figure=empty, style=figures.graph_style(empty)),
@@ -50,45 +50,28 @@ def layout(scope: str, tab: TabContext | None = None):
     ]), id=card_id(NAME, scope), className="nuki-card nuki-v3-card mb-3")
 
 
+def own_series(item: dict, scope: str) -> bool:
+    """This borehole's ground temperatures (shown by the card itself, not offered to compare)."""
+    return (item.get("scope") == f"installation:{scope}"
+            and (item.get("fetch") or {}).get("timeseries_name") == "GroundTemperature")
+
+
 def store_part(loaded: data.Loaded) -> dict:
-    """The card's part of the tab store: {"figure", "style", "view", "bin_seconds"}."""
-    rows = timeseries.rows(loaded.series, keys=ROWS)
-    comparison = list(loaded.comparison or [])
-    drawn = timeseries.all_rows(rows, comparison)
-    if not drawn:
-        fig = _empty(texts.GT_NO_DATA)
-        return {"figure": fig.to_plotly_json(), "style": figures.graph_style(fig), "view": None,
-                "bin_seconds": None}
-    if loaded.figure_mode == "raw":
-        fig, keys, bin_s = timeseries.figure(rows, "raw", loaded.revision, comparison=comparison,
-                                             window=loaded.shown, changes=loaded.changes)
-    else:
-        fig, keys, bin_s = timeseries.figure(rows, "daily", loaded.revision, comparison=comparison,
-                                             changes=loaded.changes, x_range=loaded.window)
-    return {"figure": fig.to_plotly_json(), "style": figures.graph_style(fig),
-            "view": data.zoom_view(loaded, keys, drawn, fig), "bin_seconds": bin_s}
+    """The card's part of the tab store (``compare.graph_part``): {"figure" (without the
+    comparison row), "style", "view", "bin_seconds", "picks", "compare"}."""
+    return compare.graph_part(loaded, timeseries.rows(loaded.series, keys=ROWS), texts.GT_NO_DATA, BAND)
 
 
 def _copy_body() -> str:
-    loading = _empty(texts.CARD_LOADING)
-    empty = _empty("")
-    return (f"  var LOADING = {json.dumps(loading.to_plotly_json())};\n"
-            f"  var EMPTY = {json.dumps(empty.to_plotly_json())};\n"
-            f"  var LOADING_STYLE = {json.dumps(figures.graph_style(loading))};\n"
-            "  if (!part) {\n"
-            "    var fig = loading ? LOADING : EMPTY;\n"
-            "    return [fig, LOADING_STYLE, null];\n"
-            "  }\n"
-            "  return [part.figure, part.style, part.view];")
+    return compare.copy_body(_empty(texts.CARD_LOADING), _empty(""))
 
 
 def register(app, page) -> None:
     app.clientside_callback(
         data.copy_js(NAME, _copy_body()),
-        Output(card_id(NAME, MATCH, "graph"), "figure"),
-        Output(card_id(NAME, MATCH, "graph"), "style"),
-        Output(card_id(NAME, MATCH, "view"), "data"),
+        *compare.copy_outputs(NAME),
         Input(data.store_id(MATCH), "data"),
         State(data.request_id(MATCH), "data"),
     )
+    compare.register(app, page, NAME, BAND)
     data.register_zoom(app, page, NAME)

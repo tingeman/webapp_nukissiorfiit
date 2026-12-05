@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from . import texts
 from .cards import TabContext, data, download, generic_lines, gt_profile, gt_timeseries, placeholder, trumpet
-from .cards import devices
+from .cards import compare, devices
 
 DEVICES = "_devices"        # scope (and tab value) of the Recording devices tab
 STATION = "_station"        # scope of the station-level cards below the tabs
@@ -147,4 +147,14 @@ def tab_context(model, scope, logger_value) -> TabContext:
     inst = find_installation(model, scope)
     return TabContext(scope=scope, station=(model or {}).get("station"), installation=inst,
                       logger=logger_value,
-                      disabled=inst is not None and installation_disabled(inst, logger_value))
+                      disabled=inst is not None and installation_disabled(inst, logger_value),
+                      series=tuple(compare.logger_series(model, logger_value)))
+
+
+def compare_card(scope: str, kind: str | None = None):
+    """The card module of a tab with a comparison picker (``own_series``), or None."""
+    for name in card_names(scope, kind):
+        module = card(name)
+        if hasattr(module, "own_series"):
+            return module
+    return None

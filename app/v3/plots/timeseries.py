@@ -15,13 +15,35 @@ appended at the bottom of the same ``make_subplots`` figure, so its x axis is ma
 the others (zoom and pan apply to every row). If the two comparison series have different
 units, the second one is drawn on a right-hand y axis overlaying that row's axis.
 
+The comparison row's legend (shown with two series) lies inside the row, top left, in one
+line (``COMPARE_LEGEND``): its labels are long ("Borehole SIS2024-03 · -0.10 m") and would be
+cut off in the 150 px right margin, and with a right-hand axis a legend right of the plot
+would overlap that axis' tick labels on narrow screens (a paper fraction is not a pixel
+offset).
+
+Adding the comparison row to a figure drawn before (PLAN_v3-layout.md T8: a pick change must
+not refetch the tab's own series, which are not kept on the server):
+
+    base_geometry(rows_, fig, keys)            -> what the overlay needs of a base figure (JSON)
+    comparison_overlay(base, comparison, ...)  -> the overlay (JSON): the comparison row alone,
+                                                  plus the layout changes that make room for it
+    compose(figure_dict, overlay)              -> the base figure dict with the overlay applied
+
+``compose`` is the reference of the browser's composition (``v3.cards.compare.COMPOSE_JS``,
+the same steps in JavaScript): set the ``overlay["set"]`` paths, append ``overlay["traces"]``
+and ``overlay["annotations"]``. The composed figure equals ``figure(rows_, ...,
+comparison=...)`` in its traces, axes, domains, titles and height.
+
 ``band=True`` (daily mode only) adds a min/max band behind each daily mean line (the
 DailySeries' daily min and max). The bands go first in ``figure.data`` with a trace key of
 None, so the zoom's Patch (indexed by trace key) leaves them alone.
 """
 from __future__ import annotations
 
+import copy
+
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from plotly.colors import hex_to_rgb, unlabel_rgb
 
 from v2 import figures
@@ -33,7 +55,10 @@ COMPARE_NAME_SEP = " / "
 COMPARE_KEY = "compare"         # the comparison row's Row.key (its title annotation: "row:compare")
 MAX_COMPARE = 2
 BAND_ALPHA = 0.18
-RIGHT_AXIS_LEGEND_X = 1.09      # the legend of a row with a right-hand axis, right of its tick labels
+# the comparison row's legend: inside the row, top left, one line (see the module doc); "y" is
+# set to the top of the row's domain
+COMPARE_LEGEND = dict(orientation="h", x=0.005, xanchor="left", yanchor="top",
+                      bgcolor="rgba(255,255,255,0.75)")
 
 
 def rows(series: dict, keys=None) -> list:
@@ -90,8 +115,13 @@ def _add_right_axis(fig, row_number: int, n_axes: int, sel) -> None:
         f"yaxis{new}": dict(style, overlaying=f"y{_suffix(row_number)}", side="right",
                             anchor=f"x{_suffix(row_number)}",
                             title=dict(text=figures.unit_text(sel.unit), standoff=6)),
-        f"legend{_suffix(row_number)}": dict(x=RIGHT_AXIS_LEGEND_X),
     })
+
+
+def _compare_legend(fig, row_number: int) -> None:
+    name = f"legend{_suffix(row_number)}"
+    top = fig.layout[f"yaxis{_suffix(row_number)}"].domain[1]
+    fig.update_layout({name: dict(COMPARE_LEGEND, y=top)})
 
 
 def _rgba(color: str, alpha: float) -> str:
@@ -152,8 +182,128 @@ def figure(rows_: list, mode: str, revision: str, comparison=(), band: bool = Fa
                                            max_points=max_points, changes=changes, x_range=x_range)
     if not drawn:
         return fig, keys, bin_s
+    if extra is not None:
+        _compare_legend(fig, len(drawn))
     if needs_right_axis(extra):
         _add_right_axis(fig, len(drawn), len(drawn), extra.items[1])
     if band and mode != "raw":
         keys = _add_bands(fig, drawn, keys)
     return fig, keys, bin_s
+
+
+# ---- the comparison row as an overlay of a base figure (T8) ------------------------------------
+
+def row_px(rows_: list) -> list:
+    """The plot height (px) of each row, as ``figures.data_figure`` draws them."""
+    return [figures.GROUND_PX if r.tall else figures.ROW_PX for r in rows_]
+
+
+def _domains(px: list) -> list:
+    """[(lo, hi)] y domain of each row of a ``figures.data_figure`` with these row heights
+    (the same ``make_subplots`` call, so the same arithmetic)."""
+    n = len(px)
+    plot_px = sum(px) + figures.GAP_PX * (n - 1)
+    grid = make_subplots(rows=n, cols=1, shared_xaxes=True, row_heights=px,
+                         vertical_spacing=figures.GAP_PX / plot_px if n > 1 else 0)
+    return [tuple(grid.layout[f"yaxis{_suffix(r)}"].domain) for r in range(1, n + 1)]
+
+
+def _height(px: list) -> int:
+    return sum(px) + figures.GAP_PX * (len(px) - 1) + figures.MARGIN["t"] + figures.MARGIN["b"]
+
+
+def base_geometry(rows_: list, fig, keys: list) -> dict:
+    """What ``comparison_overlay`` needs of a figure drawn by ``figure(rows_, ...)`` without a
+    comparison row (JSON): the row heights, the number of traces and annotations, the rows'
+    title entries (``figures.row_layout``) and the trace keys."""
+    return {"px": row_px(rows_), "n_traces": len(fig.data), "n_annotations": len(fig.layout.annotations),
+            "rows": figures.row_layout(rows_, fig), "keys": list(keys)}
+
+
+def _axis_ref(ref, n: int) -> str:
+    """An axis reference of the one-row comparison figure, renumbered for row n + 1 of the
+    composed figure ("x" -> "x<n+1>", "y" -> "y<n+1>", "y2" -> "y<n+2>")."""
+    letter, num = ref[0], int(ref[1:] or 1)
+    return f"{letter}{n + num}"
+
+
+def comparison_overlay(base: dict, comparison, mode: str, band: bool = False, window=None,
+                       max_points=None, x_range=None) -> dict | None:
+    """The overlay that adds the comparison row of ``comparison`` (1-2 api_client.Selected)
+    below the rows of a base figure (``base``: ``base_geometry``), or None without a base row
+    or without comparison data. JSON:
+
+        {"set": [[path, value], ...]  layout changes of the base figure (row domains, legend
+                                      and row title positions, height, the new row's axes and
+                                      legend); a path is a list of keys/indices from the figure
+         "traces": [...]              the comparison row's traces (bands first in daily mode)
+         "annotations": [...]         its row title
+         "keys": [...]                trace keys of "traces" (None for bands), for the zoom
+         "rows": [[title, keys, i]]   its title entry (figures.row_layout), i in the composed
+                                      figure's annotations
+         "height": px                 the composed figure's height
+         "bin_seconds": ...}          the comparison row's largest bin (Full), or None
+    """
+    if not base or not base.get("px"):
+        return None
+    extra = comparison_row(comparison)
+    if extra is None:
+        return None
+    one, keys, bin_s = figure([], mode, "", comparison=comparison, band=band, window=window,
+                              max_points=max_points, x_range=x_range)
+    one = one.to_plotly_json()
+    lay = one["layout"]
+    n = len(base["px"])
+    px = list(base["px"]) + row_px([extra])
+    domains = _domains(px)
+    sets = []
+    for r, (lo, hi) in enumerate(domains[:n], start=1):
+        sets.append([["layout", f"yaxis{_suffix(r)}", "domain"], [lo, hi]])
+        sets.append([["layout", f"legend{_suffix(r)}", "y"], hi])
+        # as make_subplots(shared_xaxes=True): every x axis matches the bottom one
+        sets.append([["layout", f"xaxis{_suffix(r)}", "matches"], f"x{n + 1}"])
+    for (_title, _keys, i), (_lo, hi) in zip(base.get("rows") or [], domains):
+        sets.append([["layout", "annotations", i, "y"], hi])
+    lo, hi = domains[n]
+    xa = dict(lay["xaxis"], anchor=f"y{n + 1}", domain=[0.0, 1.0])
+    sets.append([["layout", f"xaxis{n + 1}"], xa])
+    sets.append([["layout", f"yaxis{n + 1}"], dict(lay["yaxis"], anchor=f"x{n + 1}", domain=[lo, hi])])
+    if "yaxis2" in lay:
+        sets.append([["layout", f"yaxis{n + 2}"],
+                     dict(lay["yaxis2"], anchor=f"x{n + 1}", overlaying=f"y{n + 1}")])
+    sets.append([["layout", f"legend{n + 1}"], dict(lay.get("legend") or {}, y=hi)])
+    height = _height(px)
+    sets.append([["layout", "height"], height])
+    traces = []
+    for t in one["data"]:
+        t = dict(t, xaxis=_axis_ref(t.get("xaxis") or "x", n), yaxis=_axis_ref(t.get("yaxis") or "y", n))
+        if t.get("legend"):
+            t["legend"] = f"legend{n + 1}"
+        traces.append(t)
+    titles = [dict(a, y=hi) for a in lay.get("annotations") or [] if a.get("name") == row_name_compare()]
+    title_entry = [extra.title, [sel.key for sel in extra.items], base["n_annotations"]]
+    return {"set": sets, "traces": traces, "annotations": titles, "keys": list(keys), "rows": [title_entry],
+            "height": height, "bin_seconds": bin_s}
+
+
+def row_name_compare() -> str:
+    """The name of the comparison row's title annotation."""
+    return f"row:{COMPARE_KEY}"
+
+
+def compose(fig: dict, overlay: dict | None) -> dict:
+    """The figure dict ``fig`` with ``overlay`` (``comparison_overlay``) applied; ``fig``
+    itself when the overlay is None. The browser does the same (cards/compare.py)."""
+    if not overlay:
+        return fig
+    out = copy.deepcopy(fig)
+    for path, value in overlay["set"]:
+        node = out
+        for k in path[:-1]:
+            if isinstance(node, dict) and node.get(k) is None:
+                node[k] = {}
+            node = node[k]
+        node[path[-1]] = copy.deepcopy(value)
+    out["data"] = list(out.get("data") or []) + copy.deepcopy(overlay["traces"])
+    out["layout"]["annotations"] = list(out["layout"].get("annotations") or []) + copy.deepcopy(overlay["annotations"])
+    return out

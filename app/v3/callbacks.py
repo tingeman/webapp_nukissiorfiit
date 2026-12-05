@@ -33,7 +33,7 @@ from v2 import api_client
 from v2 import callbacks as v2_callbacks
 
 from . import layout, tabs, texts
-from .cards import PageContext, data
+from .cards import PageContext, compare, data
 
 logger = logging.getLogger("nuki.v3")
 
@@ -72,9 +72,12 @@ def tab_content(model, scope, logger_value, start, end, resolution):
     status = None
     if fetch and not tab.disabled:
         inst = tab.installation or {}
+        cmp_card = tabs.compare_card(scope, tab.kind)
+        items = (compare.request_items(compare.available(tab, cmp_card.own_series))
+                 if cmp_card is not None else None)
         req = data.request(model, scope, logger_value, start, end, resolution,
                            tabs.card_names(scope, tab.kind), fetch,
-                           label=inst.get("prefix") or inst.get("label") or scope)
+                           label=inst.get("prefix") or inst.get("label") or scope, compare=items)
         status = data.status(scope, req)
     return layout.tab_content(model, scope, logger_value, status)
 

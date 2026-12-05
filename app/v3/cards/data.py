@@ -14,8 +14,9 @@ outlive a switch of tabs):
                      "mode", "parts": {card name: that card's part}, "error"}
     key_id(scope)    {"card": "tab-key", ...}    small: {"key" (None after an error), "window"
                      (the zoom, for the Daily/Full switch), "loaded_window", "message",
-                     "heading", "info"}: what the loader needs to decide whether to fetch, and
-                     the status to show again on a revisit, without sending the data store up
+                     "heading", "info", "picks" (the comparison picks, T8)}: what the loader
+                     needs to decide whether to fetch, and the status to show again on a
+                     revisit, without sending the data store up
 
 Inside the tab content (``status(scope, request)``, placed at the top of the content by
 ``v3.callbacks`` for a tab that has a fetcher, ``v3.tabs.fetcher_of``):
@@ -104,9 +105,26 @@ window (cut to the period and to one year), joined, thinned and patched into the
 key, plus the row titles; autorange goes back to the loaded range. The card keeps the view
 (``zoom_view``) in its own store ``card_id(card, scope, "view")``.
 
-Hooks for T8 (comparison): ``Loaded.comparison`` ([api_client.Selected], empty now) is passed
-to ``timeseries.figure`` by the time series card; a fetcher fills it (from request["extra"]).
-``zoom`` patches only the keys it finds in the window's series: T8 extends ``fetch_window``.
+Comparison picks (T8, ``v3.cards.compare``; read its docstring for the whole design)
+-----------------------------------------------------------------------------------
+The picks of a tab ("Compare with…", at most 2 series values of the station model) are kept
+in its key store (``"picks"``), so they survive a switch of tabs and are cleared with the
+stores on a mast change. A request of a tab with a comparison card carries ``"compare"``: the
+series items the card may compare with ({"value", "label", "fetch"}, already limited to the
+selected logger, the card's own series left out; ``request(..., compare=...)``). The loader:
+
+- keeps the key store's picks that are still in the request's ``compare`` (a logger change
+  drops the others), also after an error;
+- after the tab's own fetch, if there are picks and the tab has data: ``fetch_comparison``,
+  one filtered request per picked series per chunk (``Client.filtered_daily``/``filtered_raw``
+  with the item's ``fetch``, the selected single logger added), for the same days (Daily) or
+  raw window (Full) as the tab's data; joined per logger (``split_by_logger`` + ``join``) as
+  the tab's own series; into ``Loaded.comparison`` (failure: ``Loaded.compare_error``, an
+  alert; the tab's own data is still drawn).
+
+A pick change does not go through the loader (no request for the tab's own data): see
+``v3.cards.compare``. The Full zoom refetches the picks too: ``fetch_window`` adds one filtered
+/raw request per pick (the composed view's ``"compare"``) and ``zoom`` patches their traces.
 """
 from __future__ import annotations
 
@@ -124,6 +142,7 @@ from v2 import callbacks as v2_callbacks
 from v2 import texts as v2_texts
 
 from .. import texts
+from ..plots import lines, timeseries
 from . import card_id
 
 logger = logging.getLogger("nuki.v3")
@@ -167,8 +186,9 @@ def _device_entry(d: dict) -> dict:
 
 
 def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetch: str,
-            label: str | None = None, extra=None) -> dict:
-    """The request of a tab (see the module docstring)."""
+            label: str | None = None, extra=None, compare=None) -> dict:
+    """The request of a tab (see the module docstring); ``compare``: the comparison items of
+    the tab's comparison card (``v3.cards.compare.request_items``), None without one."""
     mode = "full" if mode == "full" else "daily"
     if extra is None and fetch in PREPARE:
         extra, own_label = PREPARE[fetch](model, logger_value)
@@ -177,6 +197,8 @@ def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetc
            "station": (model or {}).get("station"), "label": label or scope, "logger": logger_value,
            "start": start, "end": end, "mode": mode, "cards": list(cards),
            "devices": [_device_entry(d) for d in (model or {}).get("devices") or []], "extra": None}
+    if compare is not None:
+        req["compare"] = list(compare)
     return with_extra(req, extra)
 
 
@@ -291,7 +313,9 @@ class Loaded:
     daily_range  (first, last) dt.date of ``daily``
     daily_error  the page text of a failed extra /daily, else None
     revision     the figures' uirevision
-    comparison   [api_client.Selected] of the comparison row (T8; empty)
+    picks        the comparison picks of this load (values of request["compare"])
+    comparison   [api_client.Selected] of the comparison row (T8), one per pick with data
+    compare_error  the page text of a failed comparison fetch, else None
     """
     req: Request
     mode: str
@@ -308,7 +332,9 @@ class Loaded:
     daily_range: tuple | None = None
     daily_error: str | None = None
     revision: str = ""
+    picks: list = dataclasses.field(default_factory=list)
     comparison: list = dataclasses.field(default_factory=list)
+    compare_error: str | None = None
 
     @property
     def figure_mode(self) -> str:
@@ -436,6 +462,84 @@ def _load(client, req: Request, need_daily: bool, fetch: str) -> Loaded:
 FETCHERS = {"installation": fetch_installation, "devices": fetch_devices}
 
 
+# ---- comparison picks (T8) ------------------------------------------------------------------------
+
+COMPARE_KEY_PREFIX = "compare:"     # trace key of a pick's series: "compare:<item value>"
+
+
+def compare_items(req: dict | None) -> dict:
+    """value -> item of the request's comparison items (empty without a comparison card)."""
+    return {it["value"]: it for it in (req or {}).get("compare") or [] if it.get("value")}
+
+
+def kept_picks(picks, req: dict | None) -> list:
+    """The picks (at most timeseries.MAX_COMPARE, no repeats) still offered by the request."""
+    offered = compare_items(req)
+    out = []
+    for p in picks or []:
+        if p in offered and p not in out:
+            out.append(p)
+    return out[:timeseries.MAX_COMPARE]
+
+
+def _pick_fetch(item: dict, logger_value) -> dict:
+    """The keyword arguments of Client.filtered_daily/raw of a comparison item: the item's
+    ``fetch``, narrowed to the selected single logger (``logger_value``, None: All loggers)."""
+    fetch = dict(item.get("fetch") or {})
+    if logger_value:
+        fetch["logger"] = logger_value
+    return fetch
+
+
+def compare_key(value: str) -> str:
+    return COMPARE_KEY_PREFIX + value
+
+
+def fetch_comparison(client, items: list, kind: str, lo, hi, logger_value, model: dict):
+    """([api_client.Selected], [(info prefix, result)]) of comparison items: one filtered
+    request set per item (``filtered_raw``/``filtered_daily`` of ``kind`` "raw"/"daily",
+    lo..hi), joined per logger as the tab's own series (``model``: what split_by_logger needs),
+    converted as the line panels convert (pressure in kPa), labelled with the item's label and
+    keyed ``compare_key(value)``. An item without data gives no Selected. Raises ApiError."""
+    selected, parts = [], []
+    for item in items:
+        get = client.filtered_raw if kind == "raw" else client.filtered_daily
+        result = get(start=lo, end=hi, **_pick_fetch(item, logger_value))
+        parts.append((texts.INFO_KIND_COMPARE.format(label=item.get("label") or item["value"]), result))
+        joined = join.join(api_client.split_by_logger(result.series, model))
+        found = [sel for panel in lines.panels(joined.series) for sel in panel.items if len(sel.series.time)]
+        if not found:
+            continue
+        if len(found) > 1:
+            logger.info("comparison %s: %d series, the first one drawn", item["value"], len(found))
+        sel = found[0]
+        selected.append(api_client.Selected(compare_key(item["value"]), item.get("label") or item["value"],
+                                            sel.unit, sel.series))
+    return selected, parts
+
+
+def load_comparison(client, loaded: Loaded, picks: list) -> None:
+    """Fills ``loaded.picks``, ``comparison`` (and ``parts``) for the picks, through
+    ``fetch_comparison`` for the load's days (Daily) or raw window (Full); no request
+    without picks or without data of the tab's own. An ApiError goes into
+    ``loaded.compare_error``."""
+    req = loaded.req
+    loaded.picks = list(picks)
+    if not picks or not loaded.series:
+        return
+    offered = compare_items(req.data)
+    items = [offered[p] for p in picks]
+    if loaded.mode == "full":
+        kind, lo, hi = "raw", *loaded.shown
+    else:
+        kind, lo, hi = "daily", req.start, req.end
+    try:
+        loaded.comparison, parts = fetch_comparison(client, items, kind, lo, hi, req.logger, req.model)
+        loaded.parts.extend(parts)
+    except api_client.ApiError as e:        # the client logged it
+        loaded.compare_error = str(e)
+
+
 # ---- texts of the status ------------------------------------------------------------------------
 
 def _alert(text: str, color: str):
@@ -488,27 +592,29 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
     if remembered_device(req, key_state):       # the device card's picker changes the request
         return (no_update,) * 5
     key = (req or {}).get("key")
+    picks = kept_picks((key_state or {}).get("picks"), req)
     try:
         r = parse_request(req, key_state)
     except RequestProblem as e:
-        return _alert(str(e), e.color), None, None, {"key": key, "parts": {}}, {"key": None}
+        return _alert(str(e), e.color), None, None, {"key": key, "parts": {}}, {"key": None, "picks": picks}
     modules = [card_of(name) for name in r.cards]
     try:
         fetch = FETCHERS[req.get("fetch") or "installation"]
         t0 = time.perf_counter()
         loaded = fetch(client, r, any(getattr(m, "NEEDS_DAILY", False) for m in modules))
+        load_comparison(client, loaded, picks)
         parts = card_parts(loaded, modules)
     except RequestProblem as e:             # nothing to load (no request made): a note
         message = _alert(str(e), e.color)
         heading = v2_callbacks.heading(what(r), r.start, r.end, v2_texts.HEADING_NO_DATA)
         return (message, heading, None, {"key": key, "fetch": req.get("fetch"), "parts": {}},
                 {"key": key, "window": None, "loaded_window": None, "message": message, "heading": heading,
-                 "info": None})
+                 "info": None, "picks": picks})
     except api_client.ApiError as e:        # the client logged it
-        return failed(r, str(e), str(e), key)
+        return failed(r, str(e), str(e), key, picks)
     except Exception:       # a bug or an unexpected payload: message, log, page stays usable
         logger.exception("v3 load %s %s %s..%s (%s) failed", r.scope, r.logger_value, r.start, r.end, r.mode)
-        return failed(r, v2_texts.UNEXPECTED, v2_texts.UNEXPECTED, key)
+        return failed(r, v2_texts.UNEXPECTED, v2_texts.UNEXPECTED, key, picks)
     bins = [p.get("bin_seconds") for p in parts.values() if isinstance(p, dict) and p.get("bin_seconds")]
     title = what(r, loaded.loggers if r.logger is None else None)
     times = loaded.mode == "full" and loaded.window is not None
@@ -522,6 +628,8 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
         heading = v2_callbacks.heading(title, lo, hi, v2_texts.HEADING_NO_DATA, times=times)
     else:
         heading = v2_callbacks.heading(title, lo, hi, times=times)
+    if loaded.compare_error:
+        message = [message, _alert(texts.COMPARE_ERROR.format(reason=loaded.compare_error), "danger")]
     n_requests = sum(len(res.requests) for _, res in loaded.parts)
     logger.info("v3 load %s %s %s %s..%s: %d request(s), API %.2f s, %d bytes, %.2f s", r.scope,
                 r.logger_value, loaded.mode, r.start, r.end, n_requests,
@@ -530,15 +638,15 @@ def load_outputs(client, req: dict | None, key_state: dict | None, card_of):
     store = {"key": key, "fetch": req.get("fetch"), "mode": loaded.mode, "parts": parts}
     window = _iso(loaded.window)
     key_data = {"key": key, "window": window, "loaded_window": window,
-                "message": message, "heading": heading, "info": info}
+                "message": message, "heading": heading, "info": info, "picks": loaded.picks}
     return message, heading, info, store, key_data
 
 
-def failed(r: Request, message: str, reason: str, key):
-    """The loader's outputs when nothing could be loaded."""
+def failed(r: Request, message: str, reason: str, key, picks=()):
+    """The loader's outputs when nothing could be loaded (the picks are kept)."""
     heading = v2_callbacks.heading(what(r), r.start, r.end, v2_texts.HEADING_FAILED.format(reason=reason))
     return (_alert(message, "danger"), heading, None, {"key": key, "parts": {}, "error": message},
-            {"key": None})
+            {"key": None, "picks": list(picks)})
 
 
 def register(app, page, card_of):
@@ -580,7 +688,7 @@ def zoom_view(loaded: Loaded, keys: list, drawn_rows: list, fig) -> dict | None:
     if not keys:
         return None
     req = loaded.req
-    return {"scope": req.scope, "logger": req.logger, "mode": loaded.mode, "keys": keys,
+    return {"key": req.data.get("key"), "scope": req.scope, "logger": req.logger, "mode": loaded.mode, "keys": keys,
             "rows": figures.row_layout(drawn_rows, fig), "range": _iso(loaded.shown), "home": _iso(loaded.home),
             "period": _iso(loaded.period), "note": loaded.note, "window": _iso(loaded.window),
             "heading": what(req, loaded.loggers if req.logger is None else None), "station": req.station,
@@ -588,13 +696,20 @@ def zoom_view(loaded: Loaded, keys: list, drawn_rows: list, fig) -> dict | None:
 
 
 def fetch_window(client, view: dict, window):
-    """(series, info parts, logger names) of a Full zoom: /raw for the window, through the
-    load's getter (installation, or the device's filtered fetch), joined as the load joins it."""
+    """(series, info parts, logger names, comparison Selected) of a Full zoom: /raw for the
+    window, through the load's getter (installation, or the device's filtered fetch), joined
+    as the load joins it; plus one filtered /raw request per comparison pick of the view
+    (``view["compare"]``, set by the comparison card's composition; ``fetch_comparison``)."""
+    model = {"station": view.get("station"), "devices": view.get("devices") or []}
     result = GETTERS[view.get("fetch") or "installation"](client, "raw", view, *window)
-    joined = join.join(api_client.split_by_logger(result.series, {"station": view.get("station"),
-                                                                  "devices": view.get("devices") or []}))
+    joined = join.join(api_client.split_by_logger(result.series, model))
     names = None if view.get("logger") else [join.short_label(lg) for lg in joined.loggers]
-    return joined.series, [(v2_texts.INFO_KIND_RAW, result)], names
+    parts = [(v2_texts.INFO_KIND_RAW, result)]
+    compared = []
+    if view.get("compare"):
+        compared, more = fetch_comparison(client, view["compare"], "raw", *window, view.get("logger"), model)
+        parts += more
+    return joined.series, parts, names, compared
 
 
 def _by_key(series: dict) -> dict:
@@ -626,8 +741,9 @@ def zoom(client, relayout, view):
     if view["mode"] != "full":
         return out
     out["range"] = _iso(window)
-    series, parts, names = fetch_window(client, view, window)
+    series, parts, names, compared = fetch_window(client, view, window)
     by_key = _by_key(series)
+    by_key.update({sel.key: sel for sel in compared})
     patch = Patch()
     bins, bin_of = [], {}
     for i, key in enumerate(view["keys"]):

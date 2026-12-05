@@ -91,3 +91,11 @@ DEVICE_NO_SENSORS = ("{device} has no sensors outside the installations (such as
 # the tab's alert: {device} the device's name, {start}, {end} the period
 DEVICE_NO_DATA = "No data from {device} between {start} and {end}."
 DEVICE_NO_SERIES = "No series of this device in the chosen period."
+
+# ---- comparison axis ("Compare with…", T8: the time series cards) ------------------------------
+COMPARE_LABEL = "Compare with…"
+COMPARE_PLACEHOLDER = "Add a series from this station"
+# the info line: the kind of a comparison request ({label} the picked series' label)
+INFO_KIND_COMPARE = "compared: {label}"
+COMPARE_ERROR = "The series to compare with could not be loaded. {reason}"
+COMPARE_NO_DATA = "The series picked to compare with have no data in the period shown."

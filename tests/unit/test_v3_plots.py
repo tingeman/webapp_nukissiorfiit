@@ -145,7 +145,9 @@ class TimeseriesTest(unittest.TestCase):
         self.assertEqual(fig.data[-1].yaxis, "y3")
         self.assertEqual(fig.data[-2].yaxis, "y2")
         self.assertEqual(keys[-2:], ["air", "bat"])
-        self.assertEqual(lay.legend2.x, timeseries.RIGHT_AXIS_LEGEND_X)
+        # the comparison row's legend: inside the row, top left, one line, at the row's top
+        self.assertEqual((lay.legend2.orientation, lay.legend2.x, lay.legend2.xanchor), ("h", 0.005, "left"))
+        self.assertEqual(lay.legend2.y, lay.yaxis2.domain[1])
         self.assertEqual(len(timeseries.all_rows(self.rows, cmp_)), 2)
 
     def test_two_same_unit_one_axis(self):
