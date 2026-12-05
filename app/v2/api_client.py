@@ -13,6 +13,15 @@ the column selection), which this module does not import.
     battery(series), ground_temperature(series), inclination(series), heading(series),
     sensor_temperature(series), weather(series, name)  -> [Selected, ...]
 
+For the v3 page (PLAN_v3-layout.md T2; one tab per installation of a station):
+
+    client.station_model(station)           -> station_model(metadata_v2(station), station)
+    station_model(meta, station)            -> installations, devices, comparison series (JSON)
+    client.installation_daily/raw(installation, start, end, logger_value=None)  -> Daily/RawResult
+    client.filtered_daily/raw(station, start, end, sensor_names=..., timeseries_name=None,
+                              installation=None, logger=None)                  -> Daily/RawResult
+    split_by_logger(series, model)          -> [(device, series dict)], the parts of join.join
+
 ``logger`` is a catalogue logger value (``deveui:<deveui>`` or ``serial:<station>:<serial>``).
 
 Errors: every problem with the API (not reachable, timeout, HTTP error with the API's JSON
@@ -24,7 +33,9 @@ retried (``BACKEND_API_MAX_RETRIES``), since such a request never reached the AP
 
 Requests: GET <root>/api/v1/metadata, GET <root>/api/v2/metadata?station= (per station), GET <root>/api/v2/measurements/daily
 and .../raw with the logger's selector, ``start`` and ``end`` (no ``calibrated`` or
-``include_masked``: the API's defaults apply). <root> is BACKEND_API_BASE_URL without a
+``include_masked``: the API's defaults apply); for v3 also with ``installation`` (+ the
+logger's selector) or ``station``/``installation`` + ``sensor_name__in`` (+ ``timeseries_name``),
+chunked the same way, one request per chunk. <root> is BACKEND_API_BASE_URL without a
 trailing "/", "/api/v1" or "/api/v2" (one WARNING when a suffix is stripped).
 
 Chunks: /daily is split at 1 August into requests of ``daily_chunk_years`` hydrological years
@@ -668,6 +679,59 @@ class Client:
         payloads, timings, wall = self._fetch("raw", params, pieces, deadline)
         return RawResult(payloads, timings, wall, _raw_series(payloads))
 
+    # ---- v3: station model, installation and filtered fetches (PLAN_v3-layout.md T2) ----
+
+    def station_model(self, station: str) -> dict:
+        """``station_model`` of the station's cached v2 metadata (see there). Raises ApiError
+        (also for metadata of an unexpected shape, with one WARNING)."""
+        meta = self.metadata_v2(station)
+        try:
+            return station_model(meta, station)
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            logger.warning("API metadata has an unexpected shape: %s: %s", type(e).__name__, e)
+            raise ApiError(texts.API_INVALID, f"metadata shape: {e}") from None
+
+    def _scoped(self, kind: str, params: dict, start, end, now, deadline):
+        pieces = (daily_chunks if kind == "daily" else raw_chunks)(
+            start, end, self.daily_chunk_years if kind == "daily" else self.raw_chunk_years, now)
+        payloads, timings, wall = self._fetch(kind, params, pieces, deadline)
+        if kind == "daily":
+            return DailyResult(payloads, timings, wall, _daily_series(payloads))
+        return RawResult(payloads, timings, wall, _raw_series(payloads))
+
+    def installation_daily(self, installation: str, start, end, logger_value: str | None = None,
+                           now: dt.datetime | None = None, deadline: float | None = None) -> DailyResult:
+        """The daily aggregates of start..end of one installation (``installation=``), in
+        daily_chunk_years chunks as ``daily``; with ``logger_value``, narrowed to that logger
+        (its serial(+station) or deveui added). Keys: "<serial>__..." / "device<id>__..."
+        (plain with a deveui logger); ``split_by_logger`` gives per-logger dicts for join.py.
+        Raises ApiError (ValueError for an invalid logger value)."""
+        return self._scoped("daily", installation_params(installation, logger_value), start, end, now, deadline)
+
+    def installation_raw(self, installation: str, start, end, logger_value: str | None = None,
+                         now: dt.datetime | None = None, deadline: float | None = None) -> RawResult:
+        """As ``installation_daily``, every measurement, in raw_chunk_years chunks as ``raw``."""
+        return self._scoped("raw", installation_params(installation, logger_value), start, end, now, deadline)
+
+    def filtered_daily(self, station: str, start, end, *, sensor_names, timeseries_name: str | None = None,
+                       installation: str | None = None, logger: str | None = None,
+                       now: dt.datetime | None = None, deadline: float | None = None) -> DailyResult:
+        """The daily aggregates of the series of ``sensor_names`` (``sensor_name__in``),
+        optionally one ``timeseries_name``, of a station (or of one ``installation`` of it),
+        optionally narrowed to one ``logger``; chunked as ``daily`` (one request per chunk).
+        ``client.filtered_daily(start=..., end=..., **item["fetch"])`` fetches a
+        ``station_model`` series item. Raises ApiError (ValueError for an invalid logger or no
+        sensor name)."""
+        params = filtered_params(station, sensor_names, timeseries_name, installation, logger)
+        return self._scoped("daily", params, start, end, now, deadline)
+
+    def filtered_raw(self, station: str, start, end, *, sensor_names, timeseries_name: str | None = None,
+                     installation: str | None = None, logger: str | None = None,
+                     now: dt.datetime | None = None, deadline: float | None = None) -> RawResult:
+        """As ``filtered_daily``, every measurement, chunked as ``raw``."""
+        params = filtered_params(station, sensor_names, timeseries_name, installation, logger)
+        return self._scoped("raw", params, start, end, now, deadline)
+
 
 def _aligned(arrays, columns, times) -> bool:
     return (isinstance(arrays, list) and len(arrays) == len(columns)
@@ -741,6 +805,240 @@ def default_logger(mast: dict):
     if not loggers:
         return None
     return max(loggers, key=lambda lg: lg["last"])      # YYYY-MM-DDTHH:MM:SSZ sorts as time
+
+
+# ---- v3: station model and request parameters (no HTTP; PLAN_v3-layout.md T2) ----------------
+
+KIND_ORDER = ("borehole", "mast")       # tab order; other kinds after these, "Recording devices" last
+INSTALLATION_PREFIX = {"borehole": "Borehole {label}", "mast": "Mast {label}"}
+SINGLE_MAST_PREFIX = "Mast"             # the only mast of a station, without a name
+PICK_SEPARATOR = " · "
+
+# Picker labels of known series (the v2 metadata has no unit or datatype: the units are those
+# the page shows, after its conversions, e.g. pressure in kPa). Other series: "<sensor> <series>".
+SERIES_LABELS = {
+    "AirTemp": f"{texts.ROW_AIR} (°C)",
+    "RelHum": f"{texts.ROW_HUMIDITY} (%)",
+    "BarometricPressure": f"{texts.ROW_PRESSURE} (kPa)",
+    "XAngle": "Inclination X (°)",
+    "YAngle": "Inclination Y (°)",
+    "RollAngle": "Inclination roll (°)",
+    "PitchAngle": "Inclination pitch (°)",
+    "CompassHeading": f"{texts.ROW_HEADING} (°)",
+    "SensorTemp": f"{texts.ROW_SENSOR_TEMPERATURE} (°C)",
+    "BatteryVoltage": f"{texts.ROW_BATTERY} (V)",
+}
+_SERIES_ORDER = {name: i for i, name in enumerate(("GroundTemperature", *SERIES_LABELS))}
+
+
+def installation_params(installation: str, logger_value: str | None = None) -> dict:
+    """Query parameters of one installation, narrowed to a catalogue logger if given."""
+    if not installation:
+        raise ValueError("installation is required")
+    params = {"installation": installation}
+    if logger_value:
+        params.update(logger_params(logger_value))
+    return params
+
+
+def filtered_params(station: str, sensor_names, timeseries_name: str | None = None,
+                    installation: str | None = None, logger_value: str | None = None) -> dict:
+    """Query parameters of a filtered fetch: ``installation`` (if given) or ``station``, narrowed
+    to a catalogue logger (a deveui logger replaces the station: the API cannot combine them),
+    ``sensor_name__in`` and optionally ``timeseries_name``."""
+    names = [sensor_names] if isinstance(sensor_names, str) else list(sensor_names or [])
+    names = [n for n in names if n]
+    if not names:
+        raise ValueError("at least one sensor name is required")
+    if any("," in n for n in names):
+        raise ValueError(f"sensor names with a comma cannot be filtered: {names!r}")
+    params = {"installation": installation} if installation else {"station": station}
+    if logger_value:
+        lp = logger_params(logger_value)
+        if "deveui" in lp:
+            params.pop("station", None)
+        params.update(lp)
+    params["sensor_name__in"] = ",".join(dict.fromkeys(names))
+    if timeseries_name:
+        params["timeseries_name"] = timeseries_name
+    return params
+
+
+def _series_label(ts_name: str, sensor: dict) -> str:
+    if ts_name == "GroundTemperature" and sensor.get("relative_z") is not None:
+        return f"{float(sensor['relative_z']):+0.2f} m"     # as ground_temperature()
+    if ts_name in SERIES_LABELS:
+        return SERIES_LABELS[ts_name]
+    name = sensor.get("name")
+    return f"{name} {ts_name}" if name and name != ts_name else ts_name
+
+
+def _installation_sort_key(inst: dict):
+    kind = inst.get("kind")
+    rank = KIND_ORDER.index(kind) if kind in KIND_ORDER else len(KIND_ORDER)
+    commissioned = inst.get("commissioned_at")
+    return (rank, commissioned is None, commissioned or "", inst.get("identifier") or "")
+
+
+def station_model(meta: dict, station: str) -> dict:
+    """The installations, devices and series of one station's v2 metadata, as plain JSON data
+    (for a dcc.Store; no HTTP):
+
+        {"station": "<identifier>",
+         "installations": [{"identifier", "kind", "name", "label" (name or identifier),
+                            "prefix" (picker group: "Borehole SIS2024-03", "Mast", ...),
+                            "commissioned_at", "decommissioned_at",
+                            "loggers": [logger values of the devices with sensors there],
+                            "sensors": [sensor, ...]}, ...],
+         "devices": [{"id", "value", "label", "display_name", "station", "first", "last",
+                      "installations": [identifiers], "sensors": [sensor, ...] (device
+                      sensors)}, ...],
+         "series": [{"value", "label", "scope", "fetch", "loggers"}, ...]}
+
+    Installations: boreholes, then masts, then other kinds; within a kind by commissioned_at
+    (unset last), then identifier. Devices: those with measurements and a logger value (as
+    the logger selector, ``_logger_entry``: "value", "label", "station", "first", "last" are
+    the logger entry, so a device is a catalogue logger for join.py), by first measurement.
+    A sensor: {"name", "type", "relative_z", "role", "installation", "logger",
+    "timeseries": [names]}. A device's sensors are those without an installation (null, or
+    no such key: an older API), whatever their role; a sensor at an installation (also a
+    health one) belongs to that installation's tab (plan, Assumptions). Sensors of devices
+    without measurements are left out.
+
+    Series (the "Compare with..." options), ordered installations then devices, within one
+    by quantity (ground temperatures shallow to deep): one item per (scope, sensor name,
+    series name) with data; "value" "<scope>|<sensor>|<series>", "label" "<prefix> ·
+    <series label>" (e.g. "Mast · Air temperature (°C)", "Borehole SIS2024-03 · -0.10 m",
+    "CR300_M9 · Battery voltage (V)"), "scope" "installation:<identifier>" or
+    "device:<logger value>", "loggers" the logger values that recorded it (device order), "fetch" the
+    keyword arguments of ``Client.filtered_daily``/``filtered_raw`` (station, installation
+    (None for a device), sensor_names, timeseries_name, logger (the device's for a device
+    item, else None: the caller sets the selected logger))."""
+    stations = [s for s in meta.get("stations") or [] if s.get("identifier") == station]
+    installs = list((stations[0].get("installations") if stations else None) or [])
+    installs.sort(key=_installation_sort_key)
+
+    entries = {}        # device id -> device dict (with measurements and a logger value)
+    for device in meta.get("recording_devices") or []:
+        if not device.get("last_measurement_time"):
+            continue
+        entry = _logger_entry(station, device)
+        if entry is not None:
+            entries[device["id"]] = dict(entry, id=device["id"], display_name=device.get("display_name"),
+                                         installations=[], sensors=[])
+    devices = sorted(entries.values(), key=lambda d: (d["first"] or "", d["value"]))
+
+    with_data = {}      # sensor id -> [series names with data], in metadata order
+    for ts in meta.get("timeseries") or []:
+        if "last_measurement_time" in ts and not ts.get("last_measurement_time"):
+            continue
+        with_data.setdefault(ts.get("sensor_id"), []).append(ts["name"])
+
+    known = {i["identifier"] for i in installs}
+    by_install: dict = {i["identifier"]: [] for i in installs}
+    for s in meta.get("sensors") or []:
+        device = entries.get(s.get("recording_device_id"))
+        if device is None:
+            continue
+        inst = s.get("installation")
+        sensor = {"name": s.get("name"), "type": s.get("type"), "relative_z": s.get("relative_z"),
+                  "role": s.get("role"), "installation": inst, "logger": device["value"],
+                  "timeseries": with_data.get(s.get("id"), [])}
+        if inst and inst in known:
+            by_install[inst].append(sensor)
+            if inst not in device["installations"]:
+                device["installations"].append(inst)
+        else:       # no installation, or one the station does not list: shown with the device
+            device["sensors"].append(sensor)
+
+    n_masts = sum(1 for i in installs if i.get("kind") == "mast")
+    installations = []
+    for i in installs:
+        ident, kind = i["identifier"], i.get("kind")
+        label = i.get("name") or ident
+        if i.get("name"):
+            prefix = i["name"]
+        elif kind == "mast" and n_masts == 1:
+            prefix = SINGLE_MAST_PREFIX
+        else:
+            prefix = INSTALLATION_PREFIX.get(kind, f"{(kind or '').capitalize()} {{label}}").format(label=label).strip()
+        sensors = by_install[ident]
+        installations.append({
+            "identifier": ident, "kind": kind, "name": i.get("name"), "label": label, "prefix": prefix,
+            "commissioned_at": i.get("commissioned_at"), "decommissioned_at": i.get("decommissioned_at"),
+            "loggers": [d["value"] for d in devices if ident in d["installations"]],
+            "sensors": sensors,
+        })
+
+    series = []
+    for inst in installations:
+        series += _scope_items(f"installation:{inst['identifier']}", inst["prefix"], inst["sensors"],
+                               station, inst["identifier"], None)
+    for d in devices:
+        series += _scope_items(f"device:{d['value']}", d["display_name"] or d["value"], d["sensors"],
+                               station, None, d["value"])
+    rank = {d["value"]: n for n, d in enumerate(devices)}
+    for it in series:
+        it["loggers"].sort(key=rank.__getitem__)
+    return {"station": station, "installations": installations, "devices": devices, "series": series}
+
+
+def _scope_items(scope, prefix, sensors, station, installation, logger_value) -> list:
+    """The series items of one scope (see station_model)."""
+    items: dict = {}
+    for s in sensors:
+        for ts_name in s["timeseries"]:
+            key = (s["name"], ts_name)
+            item = items.get(key)
+            if item is None:
+                item = items[key] = {
+                    "value": f"{scope}|{s['name']}|{ts_name}", "label": _series_label(ts_name, s),
+                    "scope": scope, "loggers": [],
+                    "fetch": {"station": station, "installation": installation, "sensor_names": [s["name"]],
+                              "timeseries_name": ts_name, "logger": logger_value},
+                    "_sort": (_SERIES_ORDER.get(ts_name, len(_SERIES_ORDER)),
+                              -float(s["relative_z"]) if ts_name == "GroundTemperature"
+                              and s.get("relative_z") is not None else 0.0),
+                }
+            if s["logger"] not in item["loggers"]:
+                item["loggers"].append(s["logger"])
+    out = sorted(items.values(), key=lambda it: (*it.pop("_sort"), it["label"], it["value"]))
+    counts: dict = {}
+    for it in out:
+        counts[it["label"]] = counts.get(it["label"], 0) + 1
+    for it in out:
+        if counts[it["label"]] > 1:     # two sensors give the same label: name the sensor
+            it["label"] = f"{it['label']} [{it['fetch']['sensor_names'][0]}]"
+        it["label"] = f"{prefix}{PICK_SEPARATOR}{it['label']}"
+    return out
+
+
+def split_by_logger(series: dict, model: dict) -> list:
+    """[(device of ``model``, series dict), ...]: an installation or filtered fetch's series
+    split by the recording device of each column (details ``recording_device_id``, else
+    ``recording_device_serial``), in the model's device order, so that
+    ``join.join(split_by_logger(result.series, model))`` stitches them as the All loggers
+    view does. A device the model does not know gets an entry {"value": "device:<id>", ...}
+    after the others (its data is not dropped). Devices without columns are left out."""
+    by_id = {d["id"]: d for d in model.get("devices") or []}
+    by_serial = {}
+    for d in model.get("devices") or []:
+        kind, _, rest = d["value"].partition(":")
+        if kind == "serial":
+            by_serial[rest.partition(":")[2]] = d
+    parts: dict = {}
+    unknown: dict = {}
+    for key, s in series.items():
+        dev_id = s.details.get("recording_device_id")
+        device = by_id.get(dev_id) or by_serial.get(s.details.get("recording_device_serial") or "")
+        if device is None:
+            ident = dev_id if dev_id is not None else (s.details.get("recording_device_serial") or "?")
+            device = unknown.setdefault(ident, {
+                "id": dev_id, "value": f"device:{ident}", "label": f"Device {ident}",
+                "station": model.get("station"), "first": None, "last": None})
+        parts.setdefault(device["value"], (device, {}))[1][key] = s
+    order = [d["value"] for d in model.get("devices") or []] + [d["value"] for d in unknown.values()]
+    return [parts[v] for v in order if v in parts]
 
 
 # ---- column selection (no HTTP) -------------------------------------------------------------
