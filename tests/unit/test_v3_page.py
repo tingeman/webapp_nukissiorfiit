@@ -85,6 +85,15 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(v3.URL_PREFIX, "/app/nuki/v3/")
         self.assertIs(app.v3_app.server, app.server)
 
+    def test_noindex(self):
+        """the page under construction asks search engines not to index it; v2 doesn't"""
+        status, body = self.get("/app/nuki/v3/")
+        self.assertEqual(status, 200, body[:300])
+        self.assertIn('<meta name="robots" content="noindex, nofollow">', body)
+        status, body = self.get("/app/nuki/")
+        self.assertEqual(status, 200)
+        self.assertNotIn('name="robots"', body)
+
     def test_layout(self):
         """the v3 layout has the banner (link to /app/nuki/), v2's controls, the tabs, the tab content and the download placeholder below"""
         status, body = self.get("/app/nuki/v3/_dash-layout")

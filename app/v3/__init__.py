@@ -87,7 +87,11 @@ def create_app(server, client: api_client.Client | None = None) -> Dash:
         external_stylesheets=v2_stylesheets(),
         external_scripts=v2_scripts(),
         serve_locally=True,
-        meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
+        meta_tags=[
+            {"name": "viewport", "content": "width=device-width, initial-scale=1"},
+            # under construction: keep it out of search engines until it replaces v2
+            {"name": "robots", "content": "noindex, nofollow"},
+        ],
     )
     add_slash_redirect(server)
     dash_app.layout = layout.build(v2.URL_PREFIX)
