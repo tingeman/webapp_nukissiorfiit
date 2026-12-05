@@ -15,6 +15,7 @@ Planned work is in `docs/roadmap.md`. Read it at the start of any non-trivial ch
 
 - `app/app.py`: entry point (`gunicorn app:server`): the Flask server and the mount of the Dash page. `app/v2/`: the page itself (layout, callbacks, API client, redirects from the old `/app/nuki/v2/` URLs). `app/config.py`: settings from env (`APP_ENV` selects `secrets/.env.<env>`).
 - `app/v2/api_client.py`: **all** data access (API v1 metadata and v2). Keep API access in this module; callbacks don't call the API directly.
+- `app/v3/`: the v3 page under construction at `/app/nuki/v3/`: `plots/` pure figure builders, `cards/` card components, `tabs.py` maps installation kind to cards. It reuses v2 modules by import; data access stays in `app/v2/api_client.py`.
 - `tests/`: `run.sh` (entry point), `unit/` (unittest, against `fake_api.py`), `smoke_check.py`, `fixtures/`.
 - `Dockerfile`: stages `runtime`, `dev`, `prod`. **`prod` must stay the last stage**, since releases run a plain `docker build`.
 

@@ -132,6 +132,25 @@ Module map of `app/v2/`:
 - `rawseries.py`: thins the raw measurements to a fixed number of points (ported from webapp_grl_tsp, with small changes).
 - `trumpet.py`: the daily aggregates and the annual envelope (verbatim copy of webapp_grl_tsp's `app/trumpet.py`; keep the two in step).
 - `assets/`: `bootstrap.min.css` (vendored Bootstrap 5.3.8, see Third-party files), `style.css` (page styles), `profile.js` (date tooltip of the day slider).
+- `app/v3/`: the v3 page, under construction (see "v3 page" below).
+
+## v3 page (under construction)
+
+Served at `/app/nuki/v3/`. It is not linked from the main page, which stays unchanged.
+
+- **Controls:** the same as the main page (mast, logger, period, Daily / Full).
+- **One tab per installation** of the station, below the controls. Boreholes get the ground
+  temperature time series, the profile with a day slider and the annual trumpet plot; masts and
+  other kinds get line plots of every series.
+- **Recording devices tab:** a device picker, the health sensors and the sensors without an
+  installation.
+- **Compare with…:** the time series cards have a picker that adds a linked row with one or two
+  other series of the station.
+- **Station download** below the tabs.
+
+Code: `app/v3/` (`plots/`: pure figure builders; `cards/`: card components, interface in
+`app/v3/cards/__init__.py`). It reuses the v2 modules by import; data access stays in
+`app/v2/api_client.py`. Plan: `docs/plan/PLAN_v3-layout.md`.
 
 ## Third-party files
 

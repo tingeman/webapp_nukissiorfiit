@@ -23,8 +23,15 @@ the v3 assets), so the vendored Bootstrap exists once. The same for v2's assets/
 plotly.js and the Dash renderer come from the installed packages (serve_locally): nothing is
 loaded from a third-party server.
 
-Modules: layout (ids), callbacks (data flow), tabs (which tabs and cards), texts (wording),
-cards/ (the card interface and the card modules), plots/ (pure figure builders, T4).
+Page layout: the controls of the v2 page (mast, logger, period, Daily / Full), below them one
+tab per installation of the station (tabs.py maps the installation kind to its cards), a
+"Recording devices" tab (device picker, health sensors, sensors without an installation), and
+the station download below the tabs. The time series cards have a "Compare with..." picker
+(cards/compare.py) that adds a linked row of other series of the station.
+
+Package structure: plots/ (pure figure builders, no data access), cards/ (one module per card;
+cards/data.py loads a tab's data once for all its cards, cards/compare.py the comparison),
+tabs.py (kind -> cards), layout.py (ids), callbacks.py (data flow), texts.py (wording).
 """
 from __future__ import annotations
 
