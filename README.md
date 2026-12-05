@@ -84,7 +84,7 @@ docker build --target dev -t webapp_nuki:dev .                    # or build the
 ## The page (`/app/nuki/`)
 
 The page is served at `/app/nuki/`; the classic page and its API v1 code were removed at the
-switch-over (PLAN_v2-switchover.md). The old URLs under `/app/nuki/v2/` answer 301 to the new
+switch-over (`docs/archive/PLAN_v2-switchover_COMPLETE.md`). The old URLs under `/app/nuki/v2/` answer 301 to the new
 ones, and the V0.1 review page is at `/app/nuki/v0p1-review/`. Design: `docs/archive/PLAN_api-v2_COMPLETE.md`
 ("Phase 2 design").
 

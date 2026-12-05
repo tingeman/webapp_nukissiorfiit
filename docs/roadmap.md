@@ -4,9 +4,7 @@ Planned work for the app. Each item says where it came from.
 
 ## Ongoing
 
-| Plan | Items | Status |
-|---|---|---|
-| [PLAN_v2-switchover.md](plan/PLAN_v2-switchover.md) ([status](plan/STATUS_v2-switchover.md), [your steps](plan/USER_STEPS_v2-switchover.md)) | T15 of API v2; monitoring_db runbook step 7.1 (new station identifiers) | 2026.5 deployed and checked 2026-12-04. Open: USER_STEPS step 5 (access log on data02, from 2026-12-05), then archive |
+No plan in progress (2026-12-05). Next candidates: R3 (legacy code), R12 (dormant two-station grouping), R9 (README).
 
 ## Phase 1: API v2 (PLAN_api-v2, done: deployed in 2026.2, 2026-11-15; archived)
 
@@ -36,11 +34,12 @@ mapping; `app/rawseries.py`: raw data thinned for plotting).
 | R9 | **README cleanup.** "Installation" and "Direct Python Run" describe a local pip install of `requirements.txt` without hashes, which the project no longer uses (tests and runs are in Docker). The Notes section still speaks of the Django ORM. | Outdated instructions | README |
 | R10 | **Ground temperature profile below the ground temperature time series** (v2 page, for future consideration). Today the profile has its own card below the figure. Putting it right under the ground temperature row means rethinking the page structure: the time series is one figure with linked x axes for all sensor groups (zoom and pan apply to all), so the profile either splits that figure (and the linked axes have to be kept across figures, e.g. by syncing `relayout` events) or goes into it as a subplot with its own non-linked axes. | Profile and time series read together | You, review of phase 2 (2026-11-15) |
 | R11 | **Day marker as a thin line** instead of the full-day band on the main figure (the band extends the x axis one day past the last daily point). | Cleaner end of the axis | STATUS_api-v2 open questions (kept as is, owner 2026-12-04) |
-| R12 | **Remove the dormant two-station grouping.** Since the monitoring_db restructure (2026-12-02) every mast is one station (Mast 9 included), so grouping stations by `name` into one mast (`api_client.py` `_groups`, legend groups in `figures.py`, `profile.py`) is unused. Kept in 2026.5 and tested with a synthetic duplicate-name station. | Less code | PLAN_v2-switchover.md, design notes |
+| R12 | **Remove the dormant two-station grouping.** Since the monitoring_db restructure (2026-12-02) every mast is one station (Mast 9 included), so grouping stations by `name` into one mast (`api_client.py` `_groups`, legend groups in `figures.py`, `profile.py`) is unused. Kept in 2026.5 and tested with a synthetic duplicate-name station. | Less code | archive/PLAN_v2-switchover_COMPLETE.md, design notes |
 
 ## Finished plans
 
 | Plan | Items | Done |
 |---|---|---|
+| v2 switch-over and new identifiers ([PLAN](archive/PLAN_v2-switchover_COMPLETE.md), [STATUS](archive/STATUS_v2-switchover_COMPLETE.md), [your steps](archive/USER_STEPS_v2-switchover_COMPLETE.md)) | T15 of API v2; monitoring_db runbook step 7.1 (new station identifiers `NUKI-SIS-M*`) | 2026.5 deployed and checked 2026-12-04; archived 2026-12-05 (user step 5 not needed: the monitoring_db read-API aliases stay permanently) |
 | API v2 ([PLAN](archive/PLAN_api-v2_COMPLETE.md), [STATUS](archive/STATUS_api-v2_COMPLETE.md), [your steps](archive/USER_STEPS_api-v2_COMPLETE.md)) | R1, R2, R5; T15 via PLAN_v2-switchover | 2026.2 and 2026.3 deployed 2026-11-15; switch-over in 2026.5, 2026-12-04 |
 | V0.1 correction review page (plan in dtu_sus_monitoring_db `docs/archive/plan/PLAN_v0p1-correction_COMPLETE.md`, T3) | `/app/nuki/v2/v0p1-review/` (since 2026.5 at `/app/nuki/v0p1-review/`) (original vs corrected V0.1 data of Masts 6, 7, 9) and a note with a link under the V2 intro | 2026-12-03: `f1b609f` (branch `agent-v0p1-review`), release 2026.4.2, deployed and checked |

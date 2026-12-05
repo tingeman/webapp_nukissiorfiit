@@ -1,6 +1,6 @@
 # Your steps: release 2026.5 (v2 page at /app/nuki/, new station identifiers)
 
-Plan: [PLAN_v2-switchover.md](PLAN_v2-switchover.md), status: [STATUS_v2-switchover.md](STATUS_v2-switchover.md).
+Plan: [PLAN_v2-switchover_COMPLETE.md](PLAN_v2-switchover_COMPLETE.md), status: [STATUS_v2-switchover_COMPLETE.md](STATUS_v2-switchover_COMPLETE.md).
 Every command block starts with a comment saying where it runs. Tick a box when its step is done.
 
 ## 1. Answer the open questions and approve the merge
@@ -84,7 +84,7 @@ git switch develop/main
 
 ## 5. No client sends an old identifier (the day after the deploy)
 
-- [ ] Done
+- [x] Not needed (2026-12-05): the owner cancelled the alias removal (monitoring_db runbook step 7.2); the aliases stay permanently. Kept for reference.
 
 This unblocks the removal of the identifier aliases in monitoring_db (its runbook step 7.2). The current
 JSON log on data02 holds only today's requests, so run this the day after the deploy:

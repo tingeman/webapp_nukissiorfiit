@@ -1,11 +1,11 @@
-# Status: v2 switch-over and new identifiers
+# Status: v2 switch-over and new identifiers (COMPLETE)
 
-Plan: [PLAN_v2-switchover.md](PLAN_v2-switchover.md). Branch: `agent-v2-switchover` (from `develop/main` `48d90a2`).
+Plan: [PLAN_v2-switchover_COMPLETE.md](PLAN_v2-switchover_COMPLETE.md). Branch: `agent-v2-switchover` (from `develop/main` `48d90a2`).
 
 ## Now
 
 Plan approved 2026-12-04 (owner: implement as much as possible, assumptions reviewed later). Owner 2026-12-04: Mast labels as they are (station names NUKI-SIS-M*; the 'Mast' texts stay), badge kept for now, assumptions A1-A5 accepted, ff-merge approved; the orchestrator tags, builds, publishes and pins 2026.5, the owner pushes, checks the hash and deploys (USER_STEPS step 3).
-Current: USER_STEPS step 5 (owner, the day after the deploy, 2026-12-05 or later: count old identifiers in data02's access log). 2026.5 deployed 2026-12-04, checks passed, `main` = 2026.5. After step 5: plan complete; archive; monitoring_db alias removal (its runbook step 7.2) becomes possible.
+**Plan complete 2026-12-05, archived.** 2026.5 deployed 2026-12-04, checks passed, `main` = 2026.5. USER_STEPS step 5 (count old identifiers in data02's access log) is no longer needed: its only purpose was to unblock the alias removal in monitoring_db (runbook step 7.2), which the owner cancelled on 2026-12-05 (the read-API station aliases stay permanently). Open questions below were answered or are kept as defaults (badge kept; 'Mast' texts kept); follow-ups are in `docs/roadmap.md` (R3, R11, R12).
 
 ## Done
 - T3 2026-12-04: fresh-context review (no bugs; Werkzeug ranks the static redirect rules above Dash's catch-all); fixes: exact relative Location asserted (unit + smoke), real callback payload with exact 200, describe() tests for the two-station and named-station cases, stale comments (style.css, download.py); USER_STEPS_v2-switchover.md written; full run.sh 266 passed - (this commit)
