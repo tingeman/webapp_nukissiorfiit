@@ -33,6 +33,13 @@ page comes from the name):
 
 The stations 6 and 7 are not Nukissiorfiit masts: the station pattern filters them out.
 
+Installations (see INSTALLATIONS; listed by identifier, as the API does): each station has a
+borehole, named after the old station identifier (also in the station's previous_identifiers),
+and each Nukissiorfiit station a mast "<station>-MAST". NUKI-SIS-M9 has two boreholes:
+SIS2024-03 (device 20, decommissioned 2026-09-01) and SIS2026-02 (device 30, previous identifier
+NUKI2026-M9). Sensors: GroundTemp* -> the borehole, the weather and inclination sensors -> the
+mast (role "measurement"); BatteryVoltage -> installation null, role "health".
+
 Every value is at a 3-hourly time (00:00, 03:00, ...), both ends of the period included, except
 the Campbell inclinometer of device 11 ("Dual Axis Inclinometer"), which is 6-hourly: in a
 response with the other series of that device its cells are null at 03:00, 09:00, ...
@@ -52,17 +59,54 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent
 STEP = timedelta(hours=3)
 
+# (id, identifier, name, previous identifiers, projects)
 STATIONS = [
-    (1, "NUKI-SIS-M6", "NUKI-SIS-M6"),
-    (2, "NUKI-SIS-M7", "NUKI-SIS-M7"),
-    (3, "NUKI-SIS-M9", "NUKI-SIS-M9"),
-    (4, "NUKI-SIS-M12", "NUKI-SIS-M12"),
-    (5, "NUKI-SIS-M13", "NUKI-SIS-M13"),
-    (6, "QAA2017-01", "QAA2017-01"),
-    (7, "GIOS-SIS", "GIOS-SIS"),
+    (1, "NUKI-SIS-M6", "NUKI-SIS-M6", ["SIS2024-01"], ["NUKI"]),
+    (2, "NUKI-SIS-M7", "NUKI-SIS-M7", ["SIS2024-02"], ["NUKI"]),
+    (3, "NUKI-SIS-M9", "NUKI-SIS-M9", ["SIS2024-03", "NUKI2026-M9"], ["NUKI"]),
+    (4, "NUKI-SIS-M12", "NUKI-SIS-M12", ["SIS2024-04"], ["NUKI"]),
+    (5, "NUKI-SIS-M13", "NUKI-SIS-M13", ["SIS2024-05"], ["NUKI"]),
+    (6, "QAA2017-01", "QAA2017-01", [], []),
+    (7, "GIOS-SIS", "GIOS-SIS", [], []),
 ]
-# Mast 9's ground temperatures: the borehole of each logger (the API's "installation" of the column)
+
+
+def installation(identifier, kind, commissioned=None, decommissioned=None, previous=()):
+    return {"identifier": identifier, "kind": kind, "name": None, "commissioned_at": commissioned,
+            "decommissioned_at": decommissioned, "previous_identifiers": list(previous), "details": {}}
+
+
+# Installations per station id, as monitoring_db's definition conversion makes them
+# (ingestion/definition_conversion/tree.py, rules.py): the borehole keeps the old station
+# identifier, a Nukissiorfiit station also has the mast "<station>-MAST". Mast 9 has two
+# boreholes: SIS2024-03 (decommissioned) and SIS2026-02 (old station NUKI2026-M9).
+INSTALLATIONS = {
+    1: [installation("SIS2024-01", "borehole"), installation("NUKI-SIS-M6-MAST", "mast")],
+    2: [installation("SIS2024-02", "borehole"), installation("NUKI-SIS-M7-MAST", "mast")],
+    3: [installation("SIS2024-03", "borehole", "2024-08-22T00:00:00Z", "2026-09-01T00:00:00Z"),
+        installation("SIS2026-02", "borehole", "2026-09-19T00:00:00Z", previous=["NUKI2026-M9"]),
+        installation("NUKI-SIS-M9-MAST", "mast")],
+    4: [installation("SIS2024-04", "borehole"), installation("NUKI-SIS-M12-MAST", "mast")],
+    5: [installation("SIS2024-05", "borehole"), installation("NUKI-SIS-M13-MAST", "mast")],
+    6: [installation("QAA2017-01", "borehole")],
+    7: [installation("GIOS-SIS", "borehole")],
+}
+# The borehole of each device's ground temperature sensors where the station has several
 BOREHOLES = {20: "SIS2024-03", 30: "SIS2026-02"}
+MAST_TYPES = ("TBSHTP06", "TBSCS1", "Level Developments")   # rules.is_mast_sensor
+
+
+def placement(dev_id, sid, sensor_name, sensor_type):
+    """(installation identifier or None, role) of a sensor: ground temperatures in the borehole,
+    weather and inclination sensors on the mast, the logger-internal battery is health."""
+    if sensor_type == "Internal":
+        return None, "health"
+    kinds = {i["kind"]: i["identifier"] for i in INSTALLATIONS[sid]}
+    if sensor_type.startswith(MAST_TYPES):
+        return kinds.get("mast"), "measurement"
+    if sensor_name.startswith("GroundTemp"):
+        return BOREHOLES.get(dev_id, kinds["borehole"]), "measurement"
+    return None, "measurement"
 
 # Sensor groups: (sensor name, type, relative_z, [(timeseries, datatype, unit, base, slope)])
 BATTERY_TB = ("BatteryVoltage", "Internal", 4.0, [("BatteryVoltage", "Voltage", "V", 3.7, -0.001)])
@@ -128,18 +172,17 @@ DEVICES = [
 
 
 def build():
-    station_ident = {sid: ident for sid, ident, _ in STATIONS}
+    station_ident = {sid: ident for sid, ident, *_ in STATIONS}
     devices, sensors, timeseries, measurements = [], [], [], {}
     for dev_id, sid, display, deveui, serial, groups, period, offset, every in DEVICES:
         devices.append({"id": dev_id, "deveui": deveui, "display_name": display, "serial": serial,
                         "station_id": sid, "station_identifier": station_ident[sid]})
         for n, (sname, stype, z, series) in enumerate(groups, start=1):
             sensor_id = dev_id * 100 + n
+            inst, role = placement(dev_id, sid, sname, stype)
             sensors.append({"id": sensor_id, "recording_device_deveui": deveui, "name": sname, "type": stype,
-                            "relative_z": z, "recording_device_id": dev_id, "recording_device_serial": serial,
-                            "station_identifier": station_ident[sid]})
-            if dev_id in BOREHOLES and sname.startswith("GroundTemp"):
-                sensors[-1].update(installation=BOREHOLES[dev_id], role="ground_temperature")
+                            "relative_z": z, "installation": inst, "role": role, "recording_device_id": dev_id,
+                            "recording_device_serial": serial, "station_identifier": station_ident[sid]})
             for m, (tsname, dtype, unit, base, slope) in enumerate(series, start=1):
                 ts_id = sensor_id * 10 + m
                 if tsname == "AirTemp":   # tells the loggers apart in the weather data too
@@ -160,8 +203,9 @@ def build():
     # device deveui and name, timeseries by sensor and name
     nulls_last = lambda v: (v is None, v or "")  # noqa: E731
     metadata = {
-        "stations": [{"id": sid, "identifier": ident, "name": name}
-                     for sid, ident, name in sorted(STATIONS, key=lambda s: (s[1], s[0]))],
+        "stations": [{"id": sid, "identifier": ident, "name": name, "previous_identifiers": previous,
+                      "projects": projects, "installations": sorted(INSTALLATIONS[sid], key=lambda i: i["identifier"])}
+                     for sid, ident, name, previous, projects in sorted(STATIONS, key=lambda s: (s[1], s[0]))],
         "recording_devices": sorted(devices, key=lambda d: (nulls_last(d["deveui"]), d["id"])),
         "sensors": sorted(sensors, key=lambda s: (nulls_last(s["recording_device_deveui"]), s["name"], s["id"])),
         "timeseries": sorted(timeseries, key=lambda x: (x["sensor_id"], x["name"], x["id"])),

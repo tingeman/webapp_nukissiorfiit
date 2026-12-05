@@ -22,20 +22,31 @@ value], ...]}.
 
 The shapes and rules follow monitoring_db (docs/read_api.md, app/monitoring_db/views.py):
 
-* metadata: stations / recording_devices / sensors / timeseries / sensor_types. v2 adds
-  first_measurement_time / last_measurement_time (YYYY-MM-DDTHH:MM:SSZ, null without data)
-  to each recording device and timeseries. Parameters station and serial only; station
-  matches the identifier, then the name (several name matches: 400 AMBIGUOUS_SELECTOR).
+* metadata: stations (with previous_identifiers, projects, installations) /
+  recording_devices / sensors (with installation and role) / timeseries / sensor_types. v2
+  adds first_measurement_time / last_measurement_time (YYYY-MM-DDTHH:MM:SSZ, null without
+  data) to each recording device and timeseries. Parameters station, serial and installation
+  only; station matches the identifier, then the name, then a previous identifier (several
+  name or previous identifier matches: 400 AMBIGUOUS_SELECTOR). installation (optionally with
+  station or serial) narrows to that installation's station, only that installation under it,
+  its sensors and timeseries and the devices that have such sensors.
+* installation selector (metadata, v2 raw and daily): the installation identifier, then a
+  previous identifier; unknown: 404 STATION_NOT_FOUND with details.installation; with
+  station, the station must be the installation's, else 400 SELECTOR_MISMATCH. Only the
+  sensors whose installation is that installation count. A previous identifier of a station
+  or installation answers as the current one, plus the body field station_alias /
+  installation_alias ({"requested", "station"/"installation"}) and the header Deprecation: true.
 * v2 raw: one of deveui, serial (+ station when the serial is shared: else 400
-  AMBIGUOUS_SELECTOR) or station alone (every device of the station). Whenever station is
-  given (alone or with serial), the keys are prefixed "<device serial>__", or "device<id>__"
-  without a serial, as in the real API (station_mode = bool(station)); start and end required,
+  AMBIGUOUS_SELECTOR), station alone (every device of the station) or installation (alone, or
+  with serial/deveui to narrow to one device, or with station). In station mode (station
+  given, or installation without deveui) the keys are prefixed "<device serial>__", or
+  "device<id>__" without a serial, as in the real API; start and end required,
   timezone-aware ISO 8601, inclusive, start <= end; filters sensor_name, sensor_name__in,
   sensor_type, timeseries_name, relative_z, relative_z_min, relative_z_max; calibrated and
   include_masked (true/false) are accepted, calibrated is echoed in meta and changes
   nothing (no calibrations in the fixtures), include_masked=true adds the "masked" arrays
   (all false). Response: request, time, columns (column details incl. key and calibration:
-  null; only columns with data in the range, ordered by first appearance, then sensor name,
+  null, installation and role of the sensor; only columns with data in the range, ordered by first appearance, then sensor name,
   series name, device id, series id), values (one array per column aligned with time, null
   where missing), meta. Gzip-compressed (Content-Encoding: gzip) when the request sends
   Accept-Encoding: gzip.
@@ -44,8 +55,8 @@ The shapes and rules follow monitoring_db (docs/read_api.md, app/monitoring_db/v
   column aligned with time (null and count 0 on a day without data in that column),
   meta.resolution "daily", no "masked" array. A column of several timeseries takes the whole
   day from the highest-ranked one with data that day. Gzip as raw.
-* errors: {"error": {"code", "message", "details"}}: 400 INVALID_QUERY / AMBIGUOUS_SELECTOR,
-  404 DEVEUI_NOT_FOUND / SERIAL_NOT_FOUND / STATION_NOT_FOUND. 504 and 500 only via force.
+* errors: {"error": {"code", "message", "details"}}: 400 INVALID_QUERY / AMBIGUOUS_SELECTOR /
+  SELECTOR_MISMATCH, 404 DEVEUI_NOT_FOUND / SERIAL_NOT_FOUND / STATION_NOT_FOUND. 504 and 500 only via force.
 
 Test controls (in-process only):
   server.requests   list of (path, {param: value}) received so far
@@ -81,8 +92,8 @@ FILTER_PARAMS = {
     "sensor_name", "sensor_name__in", "sensor_type", "timeseries_name", "relative_z",
     "relative_z_min", "relative_z_max",
 }
-MEASUREMENT_PARAMS = {"deveui", "serial", "station", "start", "end", "include_masked"} | FILTER_PARAMS
-METADATA_PARAMS = {"station", "serial"}
+MEASUREMENT_PARAMS = {"deveui", "serial", "station", "installation", "start", "end", "include_masked"} | FILTER_PARAMS
+METADATA_PARAMS = {"station", "serial", "installation"}
 
 QUERY_TIMEOUT = (504, {"error": {"code": "QUERY_TIMEOUT", "message": "The database query timed out.",
                                  "details": {}}})
@@ -117,6 +128,70 @@ def _nulls_last(value):
 
 # ---- device resolution (shared by metadata and v2 measurements) ---------------------------
 
+def resolve_station(meta, station):
+    """The station dict of `station`: its identifier, then its name (several: 400
+    AMBIGUOUS_SELECTOR), then an entry of previous_identifiers (several: 400
+    AMBIGUOUS_SELECTOR); none: 404 STATION_NOT_FOUND."""
+    stations = sorted(meta.get("stations") or [], key=lambda s: s["id"])
+    station_obj = next((s for s in stations if s.get("identifier") == station), None)
+    if station_obj is None:
+        for field, what in (("name", "name"), ("previous_identifiers", "previous identifier")):
+            if field == "name":
+                matches = [s for s in stations if s.get("name") == station]
+            else:
+                matches = [s for s in stations if station in (s.get("previous_identifiers") or [])]
+            if len(matches) > 1:
+                raise ApiError(400, "AMBIGUOUS_SELECTOR", f"station matches several stations by {what}.",
+                               {"station": station, "stations": [m["identifier"] for m in matches]})
+            if matches:
+                station_obj = matches[0]
+                break
+    if station_obj is None:
+        raise ApiError(404, "STATION_NOT_FOUND", "Station not found.", {"station": station})
+    return station_obj
+
+
+def station_alias(requested, station_obj):
+    """{"requested", "station"} when `requested` reached the station through its
+    previous_identifiers (neither its identifier nor its name), else None."""
+    if not requested or station_obj is None or requested in (station_obj["identifier"], station_obj.get("name")):
+        return None
+    return {"requested": requested, "station": station_obj["identifier"]}
+
+
+def resolve_installation(meta, installation, station=None):
+    """(installation dict, its station dict): the installation identifier, then an entry of
+    previous_identifiers (several: 400 AMBIGUOUS_SELECTOR); none: 404 STATION_NOT_FOUND with
+    details.installation. With `station`, it must be the installation's station, else 400
+    SELECTOR_MISMATCH."""
+    owned = [(inst, st) for st in sorted(meta.get("stations") or [], key=lambda s: s["id"])
+             for inst in st.get("installations") or []]
+    found = next(((i, st) for i, st in owned if i["identifier"] == installation), None)
+    if found is None:
+        aliased = [(i, st) for i, st in owned if installation in (i.get("previous_identifiers") or [])]
+        if len(aliased) > 1:
+            raise ApiError(400, "AMBIGUOUS_SELECTOR",
+                           "installation matches several installations by previous identifier.",
+                           {"installation": installation, "installations": [i["identifier"] for i, _ in aliased]})
+        found = aliased[0] if aliased else None
+    if found is None:
+        raise ApiError(404, "STATION_NOT_FOUND", "Station not found.", {"installation": installation})
+    if station:
+        station_obj = resolve_station(meta, station)
+        if station_obj["id"] != found[1]["id"]:
+            raise ApiError(400, "SELECTOR_MISMATCH", "installation does not belong to the given station.",
+                           {"installation": installation, "station": station,
+                            "installation_station": found[1]["identifier"]})
+    return found
+
+
+def installation_alias(requested, installation_obj):
+    """{"requested", "installation"} when `requested` is a previous identifier, else None."""
+    if not requested or installation_obj is None or requested == installation_obj["identifier"]:
+        return None
+    return {"requested": requested, "installation": installation_obj["identifier"]}
+
+
 def resolve_devices(meta, deveui=None, serial=None, station=None):
     """(list of device dicts, station dict or None), with the real API's rules and errors."""
     devices = sorted(meta.get("recording_devices") or [], key=lambda d: d["id"])
@@ -127,17 +202,7 @@ def resolve_devices(meta, deveui=None, serial=None, station=None):
             raise ApiError(404, "DEVEUI_NOT_FOUND", "Recording device not found.", {"deveui": deveui})
         return found[:1], next((s for s in stations if s["id"] == found[0].get("station_id")), None)
 
-    station_obj = None
-    if station:
-        station_obj = next((s for s in stations if s.get("identifier") == station), None)
-        if station_obj is None:
-            matches = [s for s in stations if s.get("name") == station]
-            if len(matches) > 1:
-                raise ApiError(400, "AMBIGUOUS_SELECTOR", "station matches several stations by name.",
-                               {"station": station, "stations": [m["identifier"] for m in matches]})
-            station_obj = matches[0] if matches else None
-        if station_obj is None:
-            raise ApiError(404, "STATION_NOT_FOUND", "Station not found.", {"station": station})
+    station_obj = resolve_station(meta, station) if station else None
 
     if serial:
         found = [d for d in devices if d.get("serial") == serial]
@@ -158,6 +223,20 @@ def resolve_devices(meta, deveui=None, serial=None, station=None):
     return [d for d in devices if d.get("station_id") == station_obj["id"]], station_obj
 
 
+def resolve_selection(meta, deveui=None, serial=None, station=None, installation=None):
+    """(devices, station dict or None, installation dict or None) of the measurement
+    selectors, as the real API's _resolve_selection: with an installation the devices are
+    those of its station (narrowed by serial), or the single deveui device; the caller keeps
+    only the time series of sensors at the installation."""
+    installation_obj = None
+    if installation:
+        installation_obj, inst_station = resolve_installation(meta, installation, station)
+        if not deveui:
+            station = station or inst_station["identifier"]
+    devices, station_obj = resolve_devices(meta, deveui, serial, station)
+    return devices, station_obj, installation_obj
+
+
 # ---- metadata -----------------------------------------------------------------------------
 
 def _public(item):
@@ -175,17 +254,34 @@ def _metadata(fixtures, params, include_times):
     series = [_public(t) for t in meta.get("timeseries") or []]
     station_param = params.get("station") or None
     serial_param = params.get("serial") or None
-    if station_param or serial_param:
+    installation_param = params.get("installation") or None
+    aliases = {}
+    if station_param or serial_param or installation_param:
         try:
-            found, station_obj = resolve_devices(meta, None, serial_param, station_param)
+            installation_obj, station_arg = None, station_param
+            if installation_param:
+                installation_obj, inst_station = resolve_installation(meta, installation_param, station_param)
+                station_arg = station_param or inst_station["identifier"]
+            found, station_obj = resolve_devices(meta, None, serial_param, station_arg)
         except ApiError as exc:
             return exc.response
         ids = {d["id"] for d in found}
-        devices = [d for d in devices if d["id"] in ids]
         sensors = [s for s in sensors if s.get("recording_device_id") in ids]
+        if installation_obj is not None:
+            sensors = [s for s in sensors if s.get("installation") == installation_obj["identifier"]]
+            ids = {s.get("recording_device_id") for s in sensors}
+        devices = [d for d in devices if d["id"] in ids]
         sensor_ids = {s["id"] for s in sensors}
         series = [t for t in series if t.get("sensor_id") in sensor_ids]
         stations = [s for s in stations if station_obj and s["id"] == station_obj["id"]]
+        if installation_obj is not None:
+            stations = [dict(s, installations=[i for i in s.get("installations") or []
+                                               if i["identifier"] == installation_obj["identifier"]])
+                        for s in stations]
+        if station_alias(station_param, station_obj):
+            aliases["station_alias"] = station_alias(station_param, station_obj)
+        if installation_alias(installation_param, installation_obj):
+            aliases["installation_alias"] = installation_alias(installation_param, installation_obj)
     if include_times:
         data = fixtures["measurements"]
         device_of = {s["id"]: s.get("recording_device_id") for s in meta.get("sensors") or []}
@@ -211,6 +307,7 @@ def _metadata(fixtures, params, include_times):
         "sensors": sensors,
         "timeseries": series,
         "sensor_types": sorted({s["type"] for s in sensors if s.get("type")}),
+        **aliases,
     }
 
 
@@ -265,9 +362,11 @@ def parse_measurement_request(params):
     deveui = params.get("deveui") or None
     serial = params.get("serial") or None
     station = params.get("station") or None
-    if not (deveui or serial or station) or not params.get("start") or not params.get("end"):
+    installation = params.get("installation") or None
+    if not (deveui or serial or station or installation) or not params.get("start") or not params.get("end"):
         raise ApiError(400, "INVALID_QUERY",
-                       "One of deveui, serial or station, plus start and end, are required query parameters.")
+                       "One of deveui, serial, station or installation, plus start and end, "
+                       "are required query parameters.")
     if deveui and (serial or station):
         raise ApiError(400, "INVALID_QUERY", "deveui cannot be combined with serial or station.")
     start = _datetime_param(params, "start")
@@ -287,7 +386,8 @@ def parse_measurement_request(params):
     return {
         "calibrated": True if calibrated is None else calibrated,
         "include_masked": bool(include_masked),
-        "deveui": deveui, "serial": serial, "station": station, "start": start, "end": end,
+        "deveui": deveui, "serial": serial, "station": station, "installation": installation,
+        "start": start, "end": end,
         "sensor_name": params.get("sensor_name"), "sensor_name__in": names_in,
         "sensor_type": params.get("sensor_type"), "timeseries_name": params.get("timeseries_name"),
         "relative_z": relative_z, "relative_z_min": z_min, "relative_z_max": z_max,
@@ -308,18 +408,25 @@ def _sensor_matches(sensor, series, f):
 
 
 def _measurement_columns(fixtures, params):
-    """(parsed request, station_mode, columns, merged) shared by /raw and /daily, or the error
+    """(parsed request, (station_mode, alias fields), columns, merged) shared by /raw and /daily, or the error
     response: columns are the column details in /raw order, merged maps each key to its
     [(rank, {datetime: value})] members (several timeseries with the same key)."""
     try:
         f = parse_measurement_request(params)
         meta = fixtures["metadata"]
-        devices, _station = resolve_devices(meta, f["deveui"], f["serial"], f["station"])
+        devices, station_obj, installation_obj = resolve_selection(
+            meta, f["deveui"], f["serial"], f["station"], f["installation"])
     except ApiError as exc:
         return exc.response
-    station_mode = bool(f["station"])
+    station_mode = bool(f["station"] or (f["installation"] and not f["deveui"]))
+    aliases = {}
+    if station_alias(f["station"], station_obj):
+        aliases["station_alias"] = station_alias(f["station"], station_obj)
+    if installation_alias(f["installation"], installation_obj):
+        aliases["installation_alias"] = installation_alias(f["installation"], installation_obj)
     device_by_id = {d["id"]: d for d in devices}
-    sensors = {s["id"]: s for s in meta.get("sensors") or [] if s.get("recording_device_id") in device_by_id}
+    sensors = {s["id"]: s for s in meta.get("sensors") or [] if s.get("recording_device_id") in device_by_id
+               and (installation_obj is None or s.get("installation") == installation_obj["identifier"])}
 
     # Per timeseries with data in the range: its points, first time and column details
     found = []
@@ -343,15 +450,14 @@ def _measurement_columns(fixtures, params):
             "sensor_name": sensor["name"],
             "sensor_type": sensor.get("type"),
             "relative_z": sensor.get("relative_z"),
+            "installation": sensor.get("installation"),
+            "role": sensor.get("role"),
             "timeseries_id": ts["id"],
             "timeseries_name": ts["name"],
             "datatype": ts.get("_datatype"),
             "unit": ts.get("_unit"),
             "calibration": None,
         }
-        if "installation" in sensor:    # optional sensor field: the installation identifier or null
-            detail["installation"] = sensor["installation"]
-            detail["role"] = sensor.get("role")
         rank = (sensor["name"], ts["name"], device["id"], ts["id"])
         found.append((points[0][0], rank, key, detail, dict(points)))
 
@@ -365,13 +471,15 @@ def _measurement_columns(fixtures, params):
         merged[key].append((rank, points))
     for members in merged.values():
         members.sort(key=lambda m: m[0], reverse=True)    # highest rank first
-    return f, station_mode, columns, merged
+    return f, (station_mode, aliases), columns, merged
 
 
-def _measurement_payload(f, station_mode, resolution, time, columns, values):
+def _measurement_payload(f, mode, resolution, time, columns, values):
+    station_mode, aliases = mode
     return {
         "request": {
             "deveui": f["deveui"], "serial": f["serial"], "station": f["station"],
+            "installation": f["installation"],
             "start": _iso(f["start"]), "end": _iso(f["end"]),
             "filters": {k: f[k] for k in ("sensor_name", "sensor_name__in", "sensor_type", "timeseries_name",
                                           "relative_z", "relative_z_min", "relative_z_max")},
@@ -387,6 +495,7 @@ def _measurement_payload(f, station_mode, resolution, time, columns, values):
                                    else "<sensor.name>__<timeseries.name>"),
             "calibrated": f["calibrated"],
         },
+        **aliases,
     }
 
 
@@ -394,12 +503,12 @@ def measurements_raw(fixtures, params):
     shared = _measurement_columns(fixtures, params)
     if len(shared) == 2:
         return shared
-    f, station_mode, columns, merged = shared
+    f, mode, columns, merged = shared
     axis = sorted({when for members in merged.values() for _r, points in members for when in points})
     # at each timestamp the value of the last-ranked (highest) timeseries with data wins
     values = [[next((p[when] for _r, p in merged[c["key"]] if when in p), None) for when in axis]
               for c in columns]
-    payload = _measurement_payload(f, station_mode, "raw", [_iso(when) for when in axis], columns, values)
+    payload = _measurement_payload(f, mode, "raw", [_iso(when) for when in axis], columns, values)
     if f["include_masked"]:
         payload["masked"] = [[None if v is None else False for v in col] for col in values]
     return 200, payload
@@ -412,7 +521,7 @@ def measurements_daily(fixtures, params):
     shared = _measurement_columns(fixtures, params)
     if len(shared) == 2:
         return shared
-    f, station_mode, columns, merged = shared
+    f, mode, columns, merged = shared
 
     def by_day(points):
         days = {}
@@ -434,7 +543,7 @@ def measurements_daily(fixtures, params):
             col["count"].append(0 if vals is None else len(vals))
         for k in out:
             out[k].append(col[k])
-    return 200, _measurement_payload(f, station_mode, "daily", [d.isoformat() for d in axis], columns, out)
+    return 200, _measurement_payload(f, mode, "daily", [d.isoformat() for d in axis], columns, out)
 
 
 # ---- server -------------------------------------------------------------------------------
@@ -464,6 +573,8 @@ class Handler(BaseHTTPRequestHandler):
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        if isinstance(body, dict) and ("station_alias" in body or "installation_alias" in body):
+            self.send_header("Deprecation", "true")
         if compress:
             raw = gzip.compress(raw)
             self.send_header("Content-Encoding", "gzip")
