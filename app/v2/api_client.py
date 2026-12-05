@@ -17,7 +17,9 @@ For the v3 page (PLAN_v3-layout.md T2; one tab per installation of a station):
 
     client.station_model(station)           -> station_model(metadata_v2(station), station)
     station_model(meta, station)            -> installations, devices, comparison series (JSON)
-    client.installation_daily/raw(installation, start, end, logger_value=None)  -> Daily/RawResult
+    client.installation_daily(installation, start, end, logger_value=None)  -> DailyResult
+    client.installation_raw(installation, start, end, logger_value=None, loggers=[entries])
+                                            -> RawResult (per-logger requests, no installation=)
     client.filtered_daily/raw(station, start, end, sensor_names=..., timeseries_name=None,
                               installation=None, logger=None)                  -> Daily/RawResult
     split_by_logger(series, model)          -> [(device, series dict)], the parts of join.join
@@ -33,9 +35,13 @@ retried (``BACKEND_API_MAX_RETRIES``), since such a request never reached the AP
 
 Requests: GET <root>/api/v1/metadata, GET <root>/api/v2/metadata?station= (per station), GET <root>/api/v2/measurements/daily
 and .../raw with the logger's selector, ``start`` and ``end`` (no ``calibrated`` or
-``include_masked``: the API's defaults apply); for v3 also with ``installation`` (+ the
-logger's selector) or ``station``/``installation`` + ``sensor_name__in`` (+ ``timeseries_name``),
-chunked the same way, one request per chunk. <root> is BACKEND_API_BASE_URL without a
+``include_masked``: the API's defaults apply); for v3 also /daily with ``installation`` (+ the
+logger's selector) and both with ``station``/``installation`` + ``sensor_name__in`` (+
+``timeseries_name``), chunked the same way, one request per chunk. An installation's /raw
+(``installation_raw``) does not send ``installation``: that filter makes the API's /raw slow
+(~9 s instead of ~0.3 s for a year of one logger), so it sends v2's per-logger request set
+(the selected logger, or each logger of the installation whose period overlaps the range)
+and keeps the installation's columns. <root> is BACKEND_API_BASE_URL without a
 trailing "/", "/api/v1" or "/api/v2" (one WARNING when a suffix is stripped).
 
 Chunks: /daily is split at 1 August into requests of ``daily_chunk_years`` hydrological years
@@ -631,17 +637,22 @@ class Client:
         """(payloads, timings, wall seconds) of the chunk requests, at most max_parallel at
         once; no chunk is started after ``deadline`` (client clock). Raises ApiError (one
         WARNING logged); after an error the queued chunks are dropped."""
+        return self._fetch_tasks(kind, [(params, piece) for piece in pieces], deadline)
+
+    def _fetch_tasks(self, kind: str, tasks: list, deadline=None):
+        """``_fetch`` of [(params, (start, end)), ...]: requests with different parameters (one
+        request set per logger) through one parallel cap, results in the order of ``tasks``."""
         t0 = time.perf_counter()
-        results: list = [None] * len(pieces)
+        results: list = [None] * len(tasks)
         try:
-            if len(pieces) == 1:
-                results[0] = self._chunk(kind, params, *pieces[0], deadline)
-            elif pieces:
-                pool = ThreadPoolExecutor(max_workers=min(self.max_parallel, len(pieces)),
+            if len(tasks) == 1:
+                results[0] = self._chunk(kind, tasks[0][0], *tasks[0][1], deadline)
+            elif tasks:
+                pool = ThreadPoolExecutor(max_workers=min(self.max_parallel, len(tasks)),
                                           thread_name_prefix="mdb-api")
                 try:
                     futures = {pool.submit(self._chunk, kind, params, s, e, deadline): i
-                               for i, (s, e) in enumerate(pieces)}
+                               for i, (params, (s, e)) in enumerate(tasks)}
                     done, _ = wait(futures, return_when=FIRST_EXCEPTION)
                     for f in done:
                         if f.exception() is not None:
@@ -652,9 +663,10 @@ class Client:
                     # after an error: drop the queued chunks, do not wait for running ones
                     pool.shutdown(wait=False, cancel_futures=True)
         except ApiError as e:
-            span = f"{pieces[0][0]}..{pieces[-1][1]}" if pieces else "-"
+            span = f"{min(p[0] for _q, p in tasks)}..{max(p[1] for _q, p in tasks)}" if tasks else "-"
+            described = "; ".join(dict.fromkeys(_describe(q) for q, _p in tasks)) or "-"
             logger.warning("API %s failed: %s (%s, %s, %d request(s))",
-                           kind, e.reason, _describe(params), span, len(pieces))
+                           kind, e.reason, described, span, len(tasks))
             raise
         wall = time.perf_counter() - t0
         return [r[0] for r in results], [r[1] for r in results], wall
@@ -705,13 +717,60 @@ class Client:
         daily_chunk_years chunks as ``daily``; with ``logger_value``, narrowed to that logger
         (its serial(+station) or deveui added). Keys: "<serial>__..." / "device<id>__..."
         (plain with a deveui logger); ``split_by_logger`` gives per-logger dicts for join.py.
-        Raises ApiError (ValueError for an invalid logger value)."""
+        Raises ApiError (ValueError for an invalid logger value). (/raw does not use
+        ``installation=``: see ``installation_raw``.)"""
         return self._scoped("daily", installation_params(installation, logger_value), start, end, now, deadline)
 
-    def installation_raw(self, installation: str, start, end, logger_value: str | None = None,
-                         now: dt.datetime | None = None, deadline: float | None = None) -> RawResult:
-        """As ``installation_daily``, every measurement, in raw_chunk_years chunks as ``raw``."""
-        return self._scoped("raw", installation_params(installation, logger_value), start, end, now, deadline)
+    def installation_raw(self, installation: str, start, end, logger_value: str | None = None, *,
+                         loggers=None, now: dt.datetime | None = None,
+                         deadline: float | None = None) -> RawResult:
+        """Every measurement of start..end of one installation, WITHOUT ``installation=``: the
+        API's installation filter makes /raw slow (it joins the sensors in the measurement
+        query: ~9 s instead of ~0.3 s for a year of one logger), so the loggers are fetched
+        whole, as v2 fetches them, and only the installation's columns are kept.
+
+        - ``logger_value`` (a single logger): exactly v2's ``raw`` request set of that logger
+          (``logger_params``: serial -> station + serial, deveui -> deveui) for start..end.
+        - else ``loggers`` (catalogue logger entries with "value", "first", "last", e.g. the
+          station model's devices that recorded the installation): one such request set per
+          logger whose days (first..last, whole UTC days) overlap start..end, for its part of
+          start..end (``logger_overlap``, as v2's All loggers load and zoom); a logger that does
+          not overlap makes no request. All request sets go through one parallel cap.
+
+        Chunked as ``raw`` (raw_chunk_years from each set's start). Kept: the columns whose
+        details ``installation`` equals ``installation`` (a column without that field, from an
+        API without installations, or a device's health or unattached sensors (null) is
+        dropped: it belongs to no installation tab). Keys: "<serial>__..." (the API's station
+        mode, serial loggers) or "<deveui>__..." (prefixed here), so the loggers' keys stay
+        apart; ``split_by_logger`` splits the result by the details' recording device as for
+        the other fetches. ``payloads``/``requests`` are those of every request, in logger then
+        chunk order. No logger and no request: an empty RawResult. Raises ApiError (ValueError
+        for an invalid logger value or no installation)."""
+        if not installation:
+            raise ValueError("installation is required")
+        if logger_value:
+            sets = [(logger_params(logger_value), raw_chunks(start, end, self.raw_chunk_years, now))]
+        else:
+            sets = []
+            for lg in loggers or []:
+                part = logger_overlap(lg, start, end, now)
+                if part is not None:
+                    sets.append((logger_params(lg["value"]), raw_chunks(*part, self.raw_chunk_years, now)))
+        tasks = [(params, piece) for params, pieces in sets for piece in pieces]
+        payloads, timings, wall = self._fetch_tasks("raw", tasks, deadline)
+        series: dict = {}
+        i = 0
+        for params, pieces in sets:
+            own = _raw_series(payloads[i:i + len(pieces)])
+            i += len(pieces)
+            for key, s in own.items():
+                if s.details.get("installation") != installation:
+                    continue
+                if "deveui" in params:
+                    key = f"{params['deveui']}__{key}"
+                    s = dataclasses.replace(s, details=dict(s.details, key=key))
+                series[key] = s
+        return RawResult(payloads, timings, wall, series)
 
     def filtered_daily(self, station: str, start, end, *, sensor_names, timeseries_name: str | None = None,
                        installation: str | None = None, logger: str | None = None,
@@ -839,6 +898,24 @@ def installation_params(installation: str, logger_value: str | None = None) -> d
     if logger_value:
         params.update(logger_params(logger_value))
     return params
+
+
+def logger_overlap(logger_entry: dict, start, end, now: dt.datetime | None = None):
+    """(lo, hi) UTC datetimes: the part of start..end (dates: whole days; datetimes: exact, as
+    the chunk functions read them) within the logger's days (its "first" (else "last") to
+    "last" date, whole UTC days, as v2's ``overlapping``/``window_items``); None if they do
+    not overlap or the logger has no period."""
+    first, last = logger_entry.get("first") or logger_entry.get("last"), logger_entry.get("last")
+    if not first or not last:
+        return None
+    try:
+        d0, d1 = dt.date.fromisoformat(str(first)[:10]), dt.date.fromisoformat(str(last)[:10])
+    except ValueError:
+        return None
+    lo, hi = _bounds(start, end, now)
+    lo = max(lo, dt.datetime(d0.year, d0.month, d0.day, tzinfo=dt.timezone.utc))
+    hi = min(hi, dt.datetime(d1.year, d1.month, d1.day, tzinfo=dt.timezone.utc) + dt.timedelta(days=1, seconds=-1))
+    return (lo, hi) if lo <= hi else None
 
 
 def filterable(sensor_name) -> bool:

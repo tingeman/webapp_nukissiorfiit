@@ -40,7 +40,8 @@ The request
 start, end, mode), "fetch": a FETCHERS name, "scope", "station", "label" (the heading's
 first part), "logger" (the logger dropdown's value), "start", "end" ("YYYY-MM-DD"), "mode"
 ("daily" / "full"), "cards": the tab's card names, "devices": the station model's devices
-(without their sensors: split_by_logger and join.join need only the logger entries),
+(without their sensors: split_by_logger and join.join need only the logger entries, the
+installation /raw their "installations", ``installation_loggers``),
 "extra": anything a fetcher needs besides (T7: the picked device; T8: comparison picks)}.
 An ``extra`` dict with a "key" adds that key as a sixth element of the cache key (the picked
 device: another device is another load). ``PREPARE[fetch](model, logger)`` gives the
@@ -100,8 +101,12 @@ stored parts at once.
 Fetchers (``FETCHERS``)
 -----------------------
 ``fetch(client, req: Request, need_daily: bool) -> Loaded``. ``"installation"``
-(``fetch_installation``): the installation's series (``installation=``), with a single logger
-narrowed to it, split by logger and joined (``join.join``: the logger and borehole changes);
+(``fetch_installation``): the installation's series, split by logger and joined
+(``join.join``: the logger and borehole changes). /daily: ``installation=``, with a single
+logger narrowed to it. /raw: never ``installation=`` (it makes the API's /raw slow, see
+``Client.installation_raw``): the single logger's v2 request set, or for All loggers one per
+logger that recorded the installation (``installation_loggers``) and overlaps the window,
+keeping the installation's columns only;
 Daily: /daily for the period; Full: /raw for the period's last year at most (v2's
 ``full_period``; a zoom kept across the switch: that window), plus, with ``need_daily``, /daily
 for the same days. T6 (mast tab) uses the same fetcher.
@@ -124,15 +129,18 @@ Requests per action (borehole tab, installation fetcher):
 
 - open a tab, Daily: the /daily chunks of the period (``daily_chunk_years``) for that
   installation, once (All loggers included: one installation request set, not one per logger)
-- open a tab, Full: /raw for at most one year (one request with raw_chunk_years=1), then
-  /daily for the same days (profile and trumpet)
+- open a tab, Full: /raw for at most one year without ``installation=`` (one request with
+  raw_chunk_years=1 for a single logger; All loggers: one per logger of the installation
+  whose period overlaps that year), then /daily (``installation=``) for the same days
+  (profile and trumpet)
 - back to a tab with the same controls: none
-- Full zoom or pan: /raw for the visible window (one request); Daily zoom: none
+- Full zoom or pan: /raw for the visible window (as Full: one request for a single logger,
+  one per overlapping logger of the installation for All loggers); Daily zoom: none
 - profile day, envelope, trumpet year: none (drawn in the browser)
 
 Full-mode zoom (``register_zoom(app, page, card)``): as v2's zoom (v2.callbacks.zoom): the
 graph's relayoutData -> ``zoom(client, relayout, view)`` -> /raw of the installation for the
-window (cut to the period and to one year), joined, thinned and patched into the traces by
+window (per logger, as the Full load) (cut to the period and to one year), joined, thinned and patched into the traces by
 key, plus the row titles; autorange goes back to the loaded range. The card keeps the view
 (``zoom_view``) in its own store ``card_id(card, scope, "view")``.
 
@@ -230,7 +238,8 @@ def same_but_mode(a, b) -> bool:
 # ---- the request (built by v3.callbacks.show_tab) -------------------------------------------------
 
 def _device_entry(d: dict) -> dict:
-    return {k: d.get(k) for k in ("id", "value", "label", "display_name", "station", "first", "last")}
+    return {k: d.get(k) for k in ("id", "value", "label", "display_name", "station", "first", "last",
+                                  "installations")}
 
 
 def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetch: str,
@@ -428,10 +437,24 @@ def _joined(result, req: Request):
     return join.join(api_client.split_by_logger(result.series, req.model))
 
 
+def installation_loggers(source: dict) -> list:
+    """The device entries of a source (a request's ``_source`` or a zoom view) that recorded
+    its installation (the station model's device "installations"); all of them if no entry
+    carries "installations" (a request built before that field existed)."""
+    devices = [d for d in source.get("devices") or [] if isinstance(d, dict)]
+    if not any("installations" in d for d in devices):
+        return devices
+    return [d for d in devices if source["scope"] in (d.get("installations") or [])]
+
+
 def _get_installation(client, kind: str, source: dict, lo, hi):
-    """/raw or /daily of an installation (``installation=``), narrowed to a single logger."""
-    get = client.installation_raw if kind == "raw" else client.installation_daily
-    return get(source["scope"], lo, hi, logger_value=source.get("logger"))
+    """/daily of an installation (``installation=``, narrowed to a single logger), or its
+    /raw: the single logger's v2 request set, or one per logger of the installation that
+    overlaps lo..hi, without ``installation=`` (``Client.installation_raw``)."""
+    if kind == "raw":
+        return client.installation_raw(source["scope"], lo, hi, logger_value=source.get("logger"),
+                                       loggers=installation_loggers(source))
+    return client.installation_daily(source["scope"], lo, hi, logger_value=source.get("logger"))
 
 
 def _get_device(client, kind: str, source: dict, lo, hi):
@@ -445,7 +468,8 @@ GETTERS = {"installation": _get_installation, "devices": _get_device}
 
 
 def _source(req: Request) -> dict:
-    return {"scope": req.scope, "station": req.station, "logger": req.logger, "extra": req.extra}
+    return {"scope": req.scope, "station": req.station, "logger": req.logger, "extra": req.extra,
+            "devices": req.devices}
 
 
 def fetch_installation(client, req: Request, need_daily: bool) -> Loaded:

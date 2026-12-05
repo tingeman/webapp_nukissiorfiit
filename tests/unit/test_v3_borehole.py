@@ -323,19 +323,25 @@ class LoadTest(BoreholeCase):
 
 class FullTest(BoreholeCase):
     def test_full_requests(self):
-        """Full: /raw of the installation for the period (at most a year), then /daily of the same days for profile and trumpet"""
+        """Full: /raw of the borehole's logger for the period (at most a year; v2's request, no installation=), then /daily (installation=) of the same days for profile and trumpet"""
         model = self.model()
         self.open(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full")
         kinds = [path.rsplit("/", 1)[-1] for path, _ in self.server.requests if "/measurements/" in path]
         self.assertEqual(kinds, ["raw", "daily"])
-        self.assertTrue(all(p["installation"] == "SIS2024-03" for p in self.measurements()))
+        raw, daily = self.measurements("raw")[0], self.measurements("daily")[0]
+        self.assertEqual({k: v for k, v in raw.items() if k not in ("start", "end")}, {"deveui": "feedbeefcafe0001"})
+        self.assertEqual(daily["installation"], "SIS2024-03")
+        # the Tekbox also records the mast: only the borehole's ground temperatures are drawn
+        fig = self.part("SIS2024-03", gt_timeseries.NAME)["figure"]
+        self.assertEqual(len(fig["data"]), 3)
+        self.assertTrue(all(t["meta"].split("|")[1] == "GroundTemperature" for t in fig["data"]))
         part = self.part("SIS2024-03", gt_timeseries.NAME)
         self.assertEqual(part["view"]["mode"], "full")
         self.assertTrue(gt_profile.NAME in self.stores["SIS2024-03"]["parts"])
         self.assertTrue(self.part("SIS2024-03", gt_profile.NAME)["store"]["keys"])
 
     def test_zoom_refetch(self):
-        """Full zoom: /raw for the window only (one request), the traces patched by key; Daily zoom: no request"""
+        """Full zoom: /raw of the borehole's logger for the window only (one request, no installation=), the traces patched by key; Daily zoom: no request"""
         model = self.model()
         self.open(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full")
         view = self.part("SIS2024-03", gt_timeseries.NAME)["view"]
@@ -345,7 +351,8 @@ class FullTest(BoreholeCase):
         raw = self.measurements("raw")[-1]
         self.assertEqual(len(self.measurements()), n + 1)
         self.assertEqual((raw["start"], raw["end"]), ("2024-10-15T00:00:00Z", "2024-10-16T00:00:00Z"))
-        self.assertEqual(raw["installation"], "SIS2024-03")
+        self.assertNotIn("installation", raw)
+        self.assertEqual(raw.get("deveui"), "feedbeefcafe0001")
         patch = r[sid({"card": gt_timeseries.NAME, "scope": "SIS2024-03", "part": "graph"})]["figure"]
         self.assertIn("__dash_patch_update", patch)
         xs = [op["params"]["value"] for op in patch["operations"] if op["location"][-1] == "x"]
@@ -372,6 +379,17 @@ class FullTest(BoreholeCase):
         raw = self.measurements("raw")
         self.assertEqual(len(raw), 1)
         self.assertEqual((raw[0]["start"], raw[0]["end"]), ("2024-10-15T06:00:00Z", "2024-10-16T06:00:00Z"))
+
+    def test_full_other_logger_no_request(self):
+        """Full, All loggers: the station's logger that never recorded the borehole makes no /raw request, nor one that does not overlap the year"""
+        model = self.model()
+        self.open(model, "SIS2026-02", period=PERIOD, mode="full")
+        self.assertEqual([{k: v for k, v in p.items() if k not in ("start", "end")} for p in self.measurements("raw")],
+                         [{"station": M9, "serial": "12215"}])
+        self.server.requests.clear()
+        self.open(model, "SIS2024-03", period=PERIOD, mode="full")      # the last year: the Tekbox ended before it
+        self.assertEqual(self.measurements("raw"), [])
+        self.assertTrue(all(p["installation"] == "SIS2024-03" for p in self.measurements("daily")))
 
 
 class CardsTest(BoreholeCase):

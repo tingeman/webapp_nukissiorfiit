@@ -1,14 +1,17 @@
 """Unit tests of the v3 data access in app/v2/api_client.py (docs/plan/PLAN_v3-layout.md T2),
 against the stub monitoring_db API (tests/fake_api.py): the station model (installations,
 devices and their device sensors, the "Compare with..." series), the installation-scoped
-daily/raw fetches (chunks, parallel cap, logger narrowing, splitting by logger for join.py) and
+daily fetches (chunks, parallel cap, logger narrowing, splitting by logger for join.py), the
+installation /raw (v2's per-logger requests without installation=, the installation's columns) and
 the filtered fetches (sensor_name__in, timeseries_name). The fixture data is described in
 tests/fixtures/make_fixtures.py. Each test's docstring is its name in the test output
 ("unit: v3_api_client: <docstring>")."""
 import copy
+import dataclasses
 import datetime as dt
 import json
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -182,17 +185,6 @@ class InstallationFetchTest(V3ClientCase):
         self.assertNotEqual(o.mean[0], n.mean[0])
         self.assertEqual([p["installation"] for _k, p in self.measurement_requests()], ["SIS2024-03", "SIS2026-02"])
 
-    def test_raw(self):
-        """installation_raw returns RawSeries of the installation's columns only (no battery, no other installation)"""
-        r = self.client.installation_raw(MAST_M9, "2026-09-19", "2026-09-20", now=NOW)
-        self.assertIsInstance(r, api_client.RawResult)
-        names = {(s.details["sensor_name"], s.details["installation"]) for s in r.series.values()}
-        self.assertEqual({inst for _n, inst in names}, {MAST_M9})
-        self.assertEqual({n for n, _i in names}, {"Weather Sensor", "Dual Axis Inclinometer"})
-        air = api_client.weather(r.series, "AirTemp")[0].series
-        self.assertEqual(air.time.dtype, np.dtype("datetime64[ms]"))
-        self.assertEqual(len(air.time), 16)     # 3-hourly, 2026-09-19 00:00 .. 09-20 21:00
-
     def test_logger_narrowing(self):
         """a logger narrows the installation fetch: serial adds station+serial, deveui adds only deveui (plain keys)"""
         r = self.client.installation_daily(MAST_M9, M9_START, M9_END, CAMPBELL_M9, now=NOW)
@@ -250,10 +242,10 @@ class InstallationFetchTest(V3ClientCase):
         c = Client(self.root_url, daily_chunk_years=1, raw_chunk_years=1, max_parallel=2, start_thread=ManualThreads())
         self.server.delay = 0.05
         c.installation_daily(MAST_M9, M9_START, M9_END, now=NOW)
-        c.installation_raw(MAST_M9, "2024-10-14", "2026-09-23", now=NOW)
+        c.installation_raw(MAST_M9, "2024-10-14", "2025-10-20", CAMPBELL_M9, now=NOW)
         kinds = [k for k, _p in self.measurement_requests()]
         self.assertEqual(kinds.count("daily"), len(api_client.daily_chunks(M9_START, M9_END, 1, NOW)))
-        self.assertEqual(kinds.count("raw"), len(api_client.raw_chunks("2024-10-14", "2026-09-23", 1, NOW)))
+        self.assertEqual(kinds.count("raw"), len(api_client.raw_chunks("2024-10-14", "2025-10-20", 1, NOW)))
         self.assertEqual((kinds.count("daily"), kinds.count("raw")), (3, 2))
         self.assertEqual(self.server.max_in_flight, 2)
 
@@ -268,8 +260,143 @@ class InstallationFetchTest(V3ClientCase):
         self.server.force = fake_api.QUERY_TIMEOUT
         with self.assertLogs("nuki.v2.api", level="WARNING"):
             with self.assertRaises(ApiError) as cm:
-                self.client.installation_raw(MAST_M9, "2026-09-19", "2026-09-20", now=NOW)
+                self.client.installation_raw(MAST_M9, "2026-09-19", "2026-09-20", CAMPBELL_M9, now=NOW)
         self.assertEqual(str(cm.exception), texts.API_TIMEOUT)
+
+
+# ---- installation /raw: per-logger requests, no installation= -----------------------------------
+
+def without_dates(params):
+    return {k: v for k, v in params.items() if k not in ("start", "end")}
+
+
+class InstallationRawTest(V3ClientCase):
+    """/raw with installation= is slow at the API (it joins the sensors in the measurement
+    query), so installation_raw sends v2's per-logger requests and keeps the installation's
+    columns."""
+
+    def loggers_of(self, model, ident):
+        inst = next(i for i in model["installations"] if i["identifier"] == ident)
+        return [d for d in model["devices"] if d["value"] in inst["loggers"]]
+
+    def test_single_logger_is_v2_request(self):
+        """a single logger: exactly v2's raw request set (serial: station+serial; deveui: deveui), no installation param"""
+        for value, start, end in ((CAMPBELL_M9, "2026-09-19", "2026-09-20"), (TEKBOX_M9, "2024-10-14", "2024-10-15")):
+            with self.subTest(logger=value):
+                self.server.requests.clear()
+                self.client.raw(value, start, end, now=NOW)
+                v2 = self.measurement_requests()
+                self.server.requests.clear()
+                r = self.client.installation_raw(MAST_M9, start, end, value, now=NOW)
+                self.assertIsInstance(r, api_client.RawResult)
+                self.assertEqual(self.measurement_requests(), v2)
+                self.assertTrue(all("installation" not in p for _k, p in v2))
+                self.assertEqual(len(r.requests), len(v2))
+        self.assertEqual(without_dates(v2[0][1]), {"deveui": "feedbeefcafe0001"})
+
+    def test_other_installations_dropped(self):
+        """only the tab's installation's columns: the same logger's other borehole (or mast) and its health sensors are dropped"""
+        r = self.client.installation_raw(MAST_M9, "2026-09-19", "2026-09-20", CAMPBELL_M9, now=NOW)
+        names = {(s.details["sensor_name"], s.details["installation"]) for s in r.series.values()}
+        self.assertEqual({inst for _n, inst in names}, {MAST_M9})
+        self.assertEqual({n for n, _i in names}, {"Weather Sensor", "Dual Axis Inclinometer"})
+        self.assertTrue(all(k.startswith("12215__") for k in r.series))
+        air = api_client.weather(r.series, "AirTemp")[0].series
+        self.assertEqual(air.time.dtype, np.dtype("datetime64[ms]"))
+        self.assertEqual(len(air.time), 16)     # 3-hourly, 2026-09-19 00:00 .. 09-20 21:00
+        # the Tekbox records the mast and SIS2024-03: the borehole tab gets only its ground temperatures
+        r = self.client.installation_raw("SIS2024-03", "2024-10-14", "2024-10-18", TEKBOX_M9, now=NOW)
+        self.assertEqual(sorted(r.series),
+                         [f"feedbeefcafe0001__GroundTemp0{i}__GroundTemperature" for i in (1, 2, 3)])
+        self.assertTrue(all(s.details["key"] == k for k, s in r.series.items()))
+        self.assertEqual(ground_devices(r.series), {20})
+        # a logger that never recorded the installation: its request is sent (as v2), no columns kept
+        self.assertEqual(self.client.installation_raw("SIS2026-02", "2024-10-14", "2024-10-18", TEKBOX_M9,
+                                                      now=NOW).series, {})
+
+    def test_columns_without_installation_dropped(self):
+        """columns without the installation field (an older API) are dropped"""
+        original = api_client._raw_series
+
+        def stripped(payloads):
+            return {k: dataclasses.replace(s, details={f: v for f, v in s.details.items() if f != "installation"})
+                    for k, s in original(payloads).items()}
+        with mock.patch.object(api_client, "_raw_series", side_effect=stripped):
+            r = self.client.installation_raw(MAST_M9, "2026-09-19", "2026-09-20", CAMPBELL_M9, now=NOW)
+        self.assertEqual(r.series, {})
+        self.assertEqual(len(self.measurement_requests()), 1)
+
+    def test_all_loggers_one_set_per_logger(self):
+        """All loggers: one request set per logger of the installation, each for its own days, no installation param; split and joined as before"""
+        m = self.model()
+        loggers = self.loggers_of(m, MAST_M9)
+        self.assertEqual([d["value"] for d in loggers], [TEKBOX_M9, CAMPBELL_M9])
+        r = self.client.installation_raw(MAST_M9, M9_START, M9_END, loggers=loggers, now=NOW)
+        reqs = [p for _k, p in self.measurement_requests()]
+        self.assertEqual([without_dates(p) for p in reqs],
+                         [{"deveui": "feedbeefcafe0001"}, {"station": M9, "serial": "12215"}])
+        self.assertEqual([(p["start"], p["end"]) for p in reqs],
+                         [("2024-10-14T00:00:00Z", "2024-10-18T23:59:59Z"),
+                          ("2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z")])
+        self.assertEqual(len(r.requests), 2)
+        self.assertEqual({s.details["installation"] for s in r.series.values()}, {MAST_M9})
+        parts = api_client.split_by_logger(r.series, m)
+        self.assertEqual([d["value"] for d, _s in parts], [TEKBOX_M9, CAMPBELL_M9])
+        joined = join.join(parts)
+        self.assertEqual([c["logger"] for c in joined.changes], [CAMPBELL_M9])
+        # the v2 way: whole loggers, joined, restricted to the mast's columns
+        cat = {lg["value"]: lg for lg in self.client.mast(M9)["loggers"]}
+        whole = [(cat[v], self.client.raw(v, M9_START, M9_END, now=NOW).series) for v in (TEKBOX_M9, CAMPBELL_M9)]
+        v2 = join.join([(lg, {k: s for k, s in ser.items() if s.details["installation"] == MAST_M9})
+                        for lg, ser in whole])
+        self.assertEqual(sorted(joined.series), sorted(v2.series))
+        for key, s in joined.series.items():
+            self.assertEqual(s.details["breaks"], v2.series[key].details["breaks"])
+            np.testing.assert_array_equal(s.value, v2.series[key].value)
+        self.assertEqual(joined.changes, v2.changes)
+
+    def test_all_loggers_borehole(self):
+        """All loggers of a borehole: only the loggers that recorded it (the station's other logger makes no request)"""
+        m = self.model()
+        r = self.client.installation_raw("SIS2024-03", M9_START, M9_END, loggers=self.loggers_of(m, "SIS2024-03"),
+                                         now=NOW)
+        self.assertEqual([without_dates(p) for _k, p in self.measurement_requests()], [{"deveui": "feedbeefcafe0001"}])
+        self.assertEqual({s.details["installation"] for s in r.series.values()}, {"SIS2024-03"})
+
+    def test_no_overlap_no_request(self):
+        """a logger whose period does not overlap the range makes no request; none at all: an empty result"""
+        m = self.model()
+        loggers = self.loggers_of(m, MAST_M9)
+        r = self.client.installation_raw(MAST_M9, "2025-01-01", "2025-12-31", loggers=loggers, now=NOW)
+        self.assertEqual((r.series, r.requests, r.payloads), ({}, [], []))
+        self.assertEqual(self.measurement_requests(), [])
+        # a zoom window (datetimes) inside the Campbell's days: its request only, exactly the window
+        lo, hi = dt.datetime(2026, 9, 20, 6, tzinfo=UTC), dt.datetime(2026, 9, 21, 6, tzinfo=UTC)
+        self.client.installation_raw(MAST_M9, lo, hi, loggers=loggers, now=NOW)
+        reqs = [p for _k, p in self.measurement_requests()]
+        self.assertEqual([(without_dates(p), p["start"], p["end"]) for p in reqs],
+                         [({"station": M9, "serial": "12215"}, "2026-09-20T06:00:00Z", "2026-09-21T06:00:00Z")])
+
+    def test_parallel_cap_across_loggers(self):
+        """the request sets of all loggers go through one parallel cap"""
+        c = Client(self.root_url, raw_chunk_years=1, max_parallel=2, start_thread=ManualThreads())
+        self.server.delay = 0.05
+        loggers = self.loggers_of(self.model(), MAST_M9)
+        self.server.requests.clear()
+        c.installation_raw(MAST_M9, M9_START, M9_END, loggers=loggers, now=NOW)
+        self.assertEqual(len(self.measurement_requests()), 2)
+        self.assertEqual(self.server.max_in_flight, 2)
+
+    def test_logger_overlap(self):
+        """logger_overlap: the range cut to the logger's whole days; no period or no overlap: None"""
+        lg = {"value": TEKBOX_M9, "first": "2024-10-14T10:00:00Z", "last": "2024-10-18T09:00:00Z"}
+        self.assertEqual(api_client.logger_overlap(lg, "2024-10-01", "2024-10-15", NOW),
+                         (dt.datetime(2024, 10, 14, tzinfo=UTC), dt.datetime(2024, 10, 15, 23, 59, 59, tzinfo=UTC)))
+        self.assertIsNone(api_client.logger_overlap(lg, "2024-10-19", "2024-10-30", NOW))
+        self.assertIsNone(api_client.logger_overlap({"value": TEKBOX_M9, "first": None, "last": None},
+                                                    "2024-10-01", "2024-10-30", NOW))
+        with self.assertRaises(ValueError):
+            self.client.installation_raw("", M9_START, M9_END, CAMPBELL_M9)
 
 
 # ---- filtered fetches ----------------------------------------------------------------------------

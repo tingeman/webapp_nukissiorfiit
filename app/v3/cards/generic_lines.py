@@ -6,7 +6,7 @@ loggers, and in Full mode the refetch of the visible window on zoom or pan
 (``data.register_zoom``, as the borehole time series card).
 
 Data: the tab's loader (``v3.cards.data``, the ``"installation"`` fetcher: the installation's
-series, ``installation=``, narrowed to a single logger when one is selected) calls
+series: /daily with ``installation=``, /raw per logger without it, see there) calls
 ``store_part(loaded)`` once per load; the part (figure, graph style, zoom view) goes into the
 tab's store and a clientside callback copies it into the graph (also on a revisit of the tab:
 no request). No extra daily fetch in Full mode (``NEEDS_DAILY`` False).

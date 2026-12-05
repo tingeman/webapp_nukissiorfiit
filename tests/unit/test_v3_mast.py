@@ -147,19 +147,20 @@ class MastTabTest(MastCase):
 
 class MastFullTest(MastCase):
     def test_full_requests(self):
-        """Full: one /raw request of the mast installation for the period, no /daily; one thinned line per series, no bands"""
+        """Full: one /raw request of the mast's logger for the period (v2's request, no installation=), no /daily; one thinned line per series, no bands"""
         model = self.model()
         self.open(model, MAST_M9, period=TEKBOX_DAYS, mode="full")
         kinds = [path.rsplit("/", 1)[-1] for path, _ in self.server.requests if "/measurements/" in path]
         self.assertEqual(kinds, ["raw"])
-        self.assertEqual(self.measurements("raw")[0]["installation"], MAST_M9)
+        raw = self.measurements("raw")[0]
+        self.assertEqual({k: v for k, v in raw.items() if k not in ("start", "end")}, {"deveui": "feedbeefcafe0001"})
         part = self.part(MAST_M9, NAME)
         self.assertEqual(part["view"]["mode"], "full")
         self.assertFalse(any(t.get("fill") == "toself" for t in part["figure"]["data"]))
         self.assertTrue(lines.PANEL_INCLINATION in " ".join(titles(part["figure"])))
 
     def test_zoom_refetch(self):
-        """Full zoom on the mast card: /raw of the mast for the window only (one request), every trace patched by key; Daily zoom: no request"""
+        """Full zoom on the mast card: /raw of the mast's logger for the window only (one request, no installation=), every trace patched by key; Daily zoom: no request"""
         model = self.model()
         self.open(model, MAST_M9, period=TEKBOX_DAYS, mode="full")
         view = self.part(MAST_M9, NAME)["view"]
@@ -168,8 +169,8 @@ class MastFullTest(MastCase):
                            view)
         self.assertEqual(len(self.measurements()), n + 1)
         raw = self.measurements("raw")[-1]
-        self.assertEqual((raw["start"], raw["end"], raw["installation"]),
-                         ("2024-10-15T00:00:00Z", "2024-10-16T00:00:00Z", MAST_M9))
+        self.assertEqual((raw["start"], raw["end"], raw.get("installation"), raw.get("deveui")),
+                         ("2024-10-15T00:00:00Z", "2024-10-16T00:00:00Z", None, "feedbeefcafe0001"))
         patch = r[sid({"card": NAME, "scope": MAST_M9, "part": "graph"})]["figure"]
         xs = [op["params"]["value"] for op in patch["operations"] if op["location"][-1] == "x"]
         self.assertEqual(len(xs), len([k for k in view["keys"] if k is not None]))
@@ -181,6 +182,36 @@ class MastFullTest(MastCase):
         r = self.mast_zoom(MAST_M9, {"xaxis.range": ["2026-09-20", "2026-09-21"]}, daily_view)
         self.assertEqual(len(self.measurements()), n)
         self.assertNotIn(sid({"card": NAME, "scope": MAST_M9, "part": "graph"}), r)
+
+    def test_full_all_loggers_overlap_only(self):
+        """Full, All loggers, the whole period: /raw for its last year from the logger that overlaps it only (the Campbell), no installation=; the mast's columns only"""
+        model = self.model()
+        self.open(model, MAST_M9, period=PERIOD, mode="full")
+        raw = self.measurements("raw")
+        self.assertEqual([{k: v for k, v in p.items() if k not in ("start", "end")} for p in raw],
+                         [{"station": "NUKI-SIS-M9", "serial": "12215"}])
+        self.assertEqual((raw[0]["start"], raw[0]["end"]), ("2026-09-19T00:00:00Z", "2026-09-23T23:59:59Z"))
+        part = self.part(MAST_M9, NAME)
+        joined = " ".join(titles(part["figure"]))
+        self.assertNotIn("Battery", joined)
+        self.assertNotIn("Ground", joined)
+
+    def test_full_single_logger_is_v2_request(self):
+        """Full with a single logger: exactly v2's /raw request of that logger (station+serial), the zoom too"""
+        model = self.model()
+        self.open(model, MAST_M9, logger=CAMPBELL_M9, period=CAMPBELL_DAYS, mode="full")
+        n = len(self.measurements())
+        self.client.raw(CAMPBELL_M9, dt.date(2026, 9, 19), dt.date(2026, 9, 23))
+        v2 = self.measurements("raw")[-1]
+        own = self.measurements("raw")[0]
+        self.assertEqual(own, v2)
+        self.assertNotIn("installation", own)
+        view = self.part(MAST_M9, NAME)["view"]
+        self.server.requests.clear()
+        self.mast_zoom(MAST_M9, {"xaxis.range[0]": "2026-09-20 00:00:00", "xaxis.range[1]": "2026-09-21 00:00:00"}, view)
+        self.assertEqual([{k: v for k, v in p.items() if k not in ("start", "end")} for p in self.measurements()],
+                         [{"station": "NUKI-SIS-M9", "serial": "12215"}])
+        self.assertGreater(n, 0)
 
 
 class OtherKindTest(MastCase):
