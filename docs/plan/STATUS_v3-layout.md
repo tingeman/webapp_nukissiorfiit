@@ -8,7 +8,7 @@ T3 (implementer): v3 page skeleton at /app/nuki/v3/.
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)
 - T4 2026-12-05: v3 plot builders, trumpet port; ran in parallel with T1. `cards/__init__.py` (card interface) moves to T5 (`dd1ebcf`)
-- T2 2026-12-05: api_client `station_model`, `installation_daily/raw`, `filtered_daily/raw`, `split_by_logger` (commit below)
+- T2 2026-12-05: api_client `station_model`, `installation_daily/raw`, `filtered_daily/raw`, `split_by_logger` (`160db86`)
 
 ## Open questions
 
