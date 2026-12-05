@@ -14,12 +14,24 @@ without it (it uses per-device `/raw` requests until roadmap R14), but the fix m
 
 ## 1. Tag, build, publish and pin (orchestrator)
 
-- [ ] Done (filled in by the orchestrator: commit, tarball_sha256, pin commit)
+- [x] Done except publishing (2026-12-05: develop/main ff to b23c575, tag 2026.6, build_image.sh 438/438,
+  pinned in dtu_sus_web_server 2a63b70; tarball_sha256 ed1649eff054dc9190d3eefbe308152547e6b3c2aac751675058645fe2f4f422)
 
-The orchestrator fast-forwards `develop/main` to `agent-v3-layout`, runs the full suite, tags `2026.6`, builds
-the bundle with dtu_sus_web_server `scripts/build_image.sh` (which runs `tests/run.sh` on the image again),
-copies it to the releases share and commits the new `version` and `tarball_sha256` in dtu_sus_web_server
-`ansible/vars/releases.yml`. Nothing is pushed or deployed.
+The releases share was not reachable from the orchestrator's session, so the bundle is only in
+dtu_sus_web_server `release-out/webapp_nuki/`. Nothing is pushed or deployed.
+
+## 1b. Publish the bundle
+
+- [ ] Done
+
+```powershell
+# PowerShell (workstation), with the share reachable
+$src = 'C:\thin\02_Code\docker_projects\dtu_sus_web_server\release-out\webapp_nuki'
+$dst = '\\ait-pdfs\Qdrev\SUS\Groups\Arctic_backup\SUS-PArcWeb01\releases\webapp_nuki'
+Get-ChildItem $dst -Filter 'webapp_nuki-2026.6.*'      # must list nothing before the copy
+robocopy $src $dst 'webapp_nuki-2026.6.*' /Z /XC /XN /XO
+Get-ChildItem $dst -Filter 'webapp_nuki-2026.6.*' | Select-Object Name, Length
+```
 
 ## 2. Push, check the bundle on the host, deploy
 
