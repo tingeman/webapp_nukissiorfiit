@@ -4,11 +4,12 @@ Plan: [PLAN_cleanup.md](PLAN_cleanup.md). Branch: `agent-cleanup` (from `develop
 
 ## Now
 
-T3 - R9 README (orchestrator inline or simple-task), in progress. Next: T4.
+T4 - fresh-context review, then finish (roadmap, archive).
 
 ## Done
 
-- T2 2026-12-05: one station per mast (`_stations`, A1 one-element `station_identifiers`, A2 duplicate label -> lower identifier + warning); figures/profile/profile.js multi-station branches and TRACE_STATION/PROFILE_LABEL_STATION removed; 5 multi-station tests removed (deliberate), envelope test rewritten on one station, test_duplicate_mast_label added; store key `stations` kept for joined series (asserted by all-loggers tests, unused by profile.js); full run.sh 266 passed - (this commit)
+- T3 2026-12-05: README Installation = Docker only (hash-locked), Direct Python Run removed, 2025-08-29 note rewritten as history; devcontainer name without "Django"; done inline (docs only); unit tests 251 passed - (this commit)
+- T2 2026-12-05: one station per mast (`_stations`, A1 one-element `station_identifiers`, A2 duplicate label -> lower identifier + warning); figures/profile/profile.js multi-station branches and TRACE_STATION/PROFILE_LABEL_STATION removed; 5 multi-station tests removed (deliberate), envelope test rewritten on one station, test_duplicate_mast_label added; store key `stations` kept for joined series (asserted by all-loggers tests, unused by profile.js); full run.sh 266 passed - d94a098
 - T1 2026-12-05: legacy removed (django_integration, influx_test.py, submit_to_influxdb.py, influxdb_* settings, influxdb-client + reactivex from the lock); settings ignore unknown keys (`extra = "ignore"`); test_config.py (3 tests) and image test "lacks influxdb_client"; CROSS_REPO_DEV_README Django/mdb-postgres sections removed; full run.sh 270 passed - aabf24c
 
 ## Open questions

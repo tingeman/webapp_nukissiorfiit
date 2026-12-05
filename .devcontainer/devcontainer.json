@@ -1,5 +1,5 @@
 {
-    "name": "Webapp_nukissiorfiit Django Dev Container",
+    "name": "Webapp_nukissiorfiit Dev Container",
     "dockerComposeFile": "compose.devcon.yml",
     "service": "webapp_nuki_devcon",
     "workspaceFolder": "/app",

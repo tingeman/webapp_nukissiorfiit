@@ -13,7 +13,7 @@
 [x] Graph of battery voltage (Maybe move to less prominent location?)
 
 ## Notes
-- ***2025-08-29:*** Required packages in requirements.txt are not version number locked. An automatic rebuild in connection with an ansible relaunch of the server, must have caused upgrading of some packages that introduced new behavior. The app now by default runs in async mode, which is incompatible with calls to the Django ORM. Fixed by wrapping all calls to `db_connector` functions that access the Django ORM with a call to `asgiref.sync.sync_to_async()`. This problem stresses the need to keep all Django ORM access separate in the `db_connector` module, for better mainainability.
+- ***2025-08-29:*** Unpinned requirements let an automatic rebuild upgrade packages, and the app then ran in async mode, which broke its Django ORM calls (fixed then with `sync_to_async()`). Since then the dependencies are hash-locked (see "Dependencies"), and since 2026.5 the app has no database access of its own: all data comes from the monitoring_db API (`app/v2/api_client.py`); the Django and InfluxDB code was removed in 2026-12 (roadmap R3).
 - ***2026-11-15:*** The app is being moved from the monitoring_db API v1 to v2 (docs/archive/PLAN_api-v2_COMPLETE.md). Phase 1 keeps the page and adds a logger selector (Tekbox / Campbell CR350 per mast); a new page will be developed side by side at /app/nuki/v2/ (since the switch-over it is served at /app/nuki/ and the classic page is gone; /app/nuki/v2/ redirects).
 
 ## Release build and tests
@@ -153,11 +153,10 @@ Module map of `app/v2/`:
 
 ## Installation
 
-1) Clone repository from github
-2) Install required modules:
-```bash
-python -m pip install -r requirements.txt
-```
+Clone the repository. The app runs in Docker only: the dependencies are installed from the
+hash-locked `app/requirements.txt` inside the image (see "Dependencies"), so there is no local
+`pip install` step. Local runs need the dev env file `secrets/webapp_nuki.dev.env` (variables in
+`webapp_nuki.env.example`) and a monitoring_db backend (`CROSS_REPO_DEV_README.md`).
 
 ## Usage
 
@@ -178,12 +177,3 @@ Optional: start nginx too (for localhost:80):
 ```powershell
 docker compose --project-name nuki -f .\compose.develop.yml -f .\compose.develop.local.yml up -d --build nginx webapp_nuki
 ```
-
-### Direct Python Run (non-docker)
-
-Run development server:
-```bash
-python ./app/app.py
-```
-Navigate to web page `127.0.0.1:8050/app/nuki/`.
-
