@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-T4 (you: try it in dev; orchestrator: review, docs). Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
+PAUSED 2026-12-06 (no internet). Resume: the review fixes (5 findings, below) were being made in the worktree `../webapp_nukissiorfiit-trumpet` on branch `agent-v3-trumpet-fixes` by an implementer that was stopped mid-task: inspect its uncommitted diff, finish or redo it, test, commit, fast-forward `agent-v3-trumpet`. Then T4 (you: try it in dev; orchestrator: docs). Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)
@@ -23,3 +23,4 @@ T4 (you: try it in dev; orchestrator: review, docs). Approved 2026-12-06; T5 (re
   same fold (2026-12-06).
 - Release: banner (`agent-fixes` `85607f1`) and trumpet together as 2026.6.1; 2026.6 (tagged, built, pinned in
   dtu_sus_web_server `2a63b70`, not published or pushed) stays an undeployed tag.
+- Review of T1-T3 (2026-12-06), to fix: (1) important: logger A -> B -> A while B's trumpet load is in flight leaves the card on "Loading the data..." (gate's "kept" ignores a pending load for another key); (2) no trumpet fetch after a failed tab load (store.error); (3) first_day: the installation's own first day if the metadata has it, no fallback to `last`; (4) Python references: json.dumps(key, separators=(",", ":")) to match JS; (5) band: one-day tolerance at the end of the data before treating a year as cut.
