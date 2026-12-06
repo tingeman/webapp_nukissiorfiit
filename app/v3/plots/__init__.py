@@ -31,8 +31,9 @@ same height and a depth sits at the same height in both. So both figures have th
 height and the same margins (``SQUARE_MARGIN``: the trumpet's, ported from webapp_grl_tsp;
 both draw the x axis on top with its title inside the top margin; their legends and
 annotations sit inside the axes box, and no axis has ``automargin``, so nothing pushes the
-box), and the same depth extent: ``DEPTH_PAD`` times the deeper of the two depths, from 0
-(the trumpet's ``[d, 0]``, reversed; the profile keeps its negative-down axis, ``[-d, 0]``).
+box), and the same depth axis: positive depths, increasing downwards (both ranges ``[d, 0]``,
+reversed; T7: the profile no longer draws v2's negative-down axis), ``d`` ``DEPTH_PAD`` times
+the deeper of the two depths.
 The common depth is ``v3.cards.data.installation_depth`` of the station model (the
 installation's deepest ground temperature sensor with data), which both cards get with their
 request, or the card's own data when deeper (``common_depth``). The blocks above the plots

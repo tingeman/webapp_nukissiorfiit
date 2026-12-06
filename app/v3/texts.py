@@ -62,6 +62,12 @@ INFO_KIND_DAILY = "daily, for the profile"
 GT_NO_DATA = "No ground temperature data at this installation in the chosen period."
 PROFILE_NO_GROUND = ("No ground temperature data at this installation in the chosen period, so "
                      "there is no profile.")
+# the profile's axis titles (PLAN_v3-trumpet.md T7: square brackets, as the trumpet's; v2 keeps
+# its PROFILE_XAXIS, PROFILE_YAXIS) and the depth in its hover text ({depth} m, positive down:
+# "0.10 m"; v2 shows the series label, "-0.10 m")
+PROFILE_XAXIS = "Temperature [°C]"
+PROFILE_YAXIS = "Depth [m]"
+PROFILE_DEPTH_LABEL = "{depth:.2f} m"
 # the profile's table ("Show values"): the day shown ({day} YYYY-MM-DD), per depth; the annual
 # columns only while the envelope choice shows the annual envelope
 PROFILE_TABLE_TITLE = "{day} · daily values"

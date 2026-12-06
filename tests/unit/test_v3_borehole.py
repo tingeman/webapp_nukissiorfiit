@@ -463,7 +463,8 @@ class CardsTest(BoreholeCase):
         self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
         part = self.part("SIS2024-03", gt_profile.NAME)
         store, setup = part["store"], part["setup"]
-        self.assertEqual(store["labels"], ["-0.10 m", "-0.25 m", "-0.50 m"])
+        self.assertEqual(store["labels"], ["0.10 m", "0.25 m", "0.50 m"])     # T7: positive (v2: "-0.10 m")
+        self.assertEqual(store["depths"], [0.1, 0.25, 0.5])
         self.assertIn("draw", store)
         self.assertIn("Borehole SIS2024-03", store["source"])
         self.assertFalse(setup["hidden"])
@@ -600,7 +601,7 @@ class CardsTest(BoreholeCase):
                          [(cid("day"), "value"), (cid("day"), "min"), (cid("day"), "max")])
 
     def test_profile_aligned(self):
-        """T6: the profile's figure has the trumpet's height and margins (v3.plots.SQUARE_MARGIN, v2 keeps PROFILE_MARGIN) and its depth axis reaches -DEPTH_PAD times the deeper of its data's depth and the request's depth_max (data.installation_depth: the installation's deepest ground temperature sensor with data in the station model), as the trumpet's; v2's profile keeps -1.08 times its own depth"""
+        """T6: the profile's figure has the trumpet's height and margins (v3.plots.SQUARE_MARGIN, v2 keeps PROFILE_MARGIN) and its depth axis reaches DEPTH_PAD times the deeper of its data's depth and the request's depth_max (data.installation_depth: the installation's deepest ground temperature sensor with data in the station model), reversed (T7: positive depths, down), as the trumpet's; v2's profile keeps -1.08 times its own depth"""
         from v2 import figures as v2_figures
         from v3.plots import DEPTH_PAD, SQUARE_MARGIN
         from v3.plots import profile as v3_profile
@@ -614,14 +615,14 @@ class CardsTest(BoreholeCase):
         store = self.part("SIS2024-03", gt_profile.NAME)["store"]
         layout = store["draw"]["layout"]
         self.assertEqual(layout["margin"], SQUARE_MARGIN)
-        self.assertEqual(layout["yaxis"]["range"], [-DEPTH_PAD * 0.5, 0])
+        self.assertEqual(layout["yaxis"]["range"], [DEPTH_PAD * 0.5, 0])
         self.assertEqual(v2_figures.profile_spec(store, "r")["layout"]["margin"], v2_figures.PROFILE_MARGIN)
         self.assertEqual(v2_figures.profile_spec(store, "r")["layout"]["yaxis"]["range"], [-1.08 * 0.5, 0])
         deeper = v3_profile.spec(store, "r", depth_max=12.0)["layout"]
-        self.assertEqual(deeper["yaxis"]["range"], [-DEPTH_PAD * 12.0, 0])
-        self.assertEqual(deeper["yaxis"]["title"], v2_figures.profile_spec(store, "r")["layout"]["yaxis"]["title"])
-        self.assertEqual(v3_profile.spec(store, "r", depth_max=0.1)["layout"]["yaxis"]["range"], [-DEPTH_PAD * 0.5, 0])
-        self.assertEqual(v3_profile.depth_range({}, None), [-DEPTH_PAD, 0])
+        self.assertEqual(deeper["yaxis"]["range"], [DEPTH_PAD * 12.0, 0])
+        self.assertEqual(deeper["yaxis"]["title"], {"text": "Depth [m]"})
+        self.assertEqual(v3_profile.spec(store, "r", depth_max=0.1)["layout"]["yaxis"]["range"], [DEPTH_PAD * 0.5, 0])
+        self.assertEqual(v3_profile.depth_range({}, None), [DEPTH_PAD, 0])
         sens = lambda z, ts=("GroundTemperature",): {"relative_z": z, "timeseries": list(ts)}  # noqa: E731
         m = {"installations": [{"identifier": "B", "prefix": None, "label": "L",
                                 "sensors": [sens(-1.0), sens(-9.0, ("SensorTemp",)), sens(2.0), sens(None), sens("-3")]}]}
@@ -630,6 +631,54 @@ class CardsTest(BoreholeCase):
         self.assertEqual(data.installation_label(m, "X"), "X")
         self.assertIsNone(data.installation_depth(m, "X"))
         self.assertIsNone(data.installation_depth(None, "B"))
+
+    def test_profile_positive_depths(self):
+        """T7: the v3 profile shows depths positive, as the trumpet: axis titles "Temperature [°C]" and "Depth [m]", a reversed depth axis (0 on top), the y values of profile.js's figure negated by DRAW_JS (positive_y, POSITIVE_Y_FN's Python reference), the hover text from the positive depth labels ("0.10 m"), "Show values" with positive depths; v2's profile unchanged (round brackets, negative-down axis, labels "-0.10 m")"""
+        from v2 import figures as v2_figures
+        from v2 import texts as v2_texts_
+        from v3.plots import profile as v3_profile
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
+        store = self.part("SIS2024-03", gt_profile.NAME)["store"]
+        layout = store["draw"]["layout"]
+        self.assertEqual(layout["xaxis"]["title"]["text"], "Temperature [°C]")
+        self.assertEqual(layout["yaxis"]["title"]["text"], "Depth [m]")
+        self.assertGreater(layout["yaxis"]["range"][0], layout["yaxis"]["range"][1])     # reversed: depth down
+        self.assertEqual(layout["xaxis"]["side"], "top")
+        # the hover templates show the labels (customdata), not y
+        for trace in store["draw"]["traces"].values():
+            self.assertNotIn("%{y", trace.get("hovertemplate", ""))
+        self.assertEqual(store["labels"], [v3_profile.depth_label(d) for d in store["depths"]])
+        self.assertEqual(v3_profile.depth_label(-0.0), "0.00 m")
+        self.assertEqual(v3_profile.depth_label(1.5), "1.50 m")
+        # profile.js's figure (y = -depth, the day band max down then min back up) -> positive y
+        drawn = {"data": [{"meta": "mean", "y": [-0.1, -0.25, -0.5], "x": [1, 2, 3]},
+                          {"meta": "day-band", "y": [-0.1, -0.5, -0.5, -0.1], "x": [1, 2, 0, 0]}],
+                 "layout": layout}
+        fig = v3_profile.positive_y(drawn)
+        self.assertEqual([t["y"] for t in fig["data"]], [[0.1, 0.25, 0.5], [0.1, 0.5, 0.5, 0.1]])
+        self.assertEqual([t["x"] for t in fig["data"]], [[1, 2, 3], [1, 2, 0, 0]])
+        self.assertIs(fig["layout"], layout)
+        self.assertEqual(drawn["data"][0]["y"], [-0.1, -0.25, -0.5])        # not changed in place
+        self.assertEqual(v3_profile.positive_y({"data": []}), {"data": []})
+        js = gt_profile.DRAW_JS
+        self.assertIn(gt_profile.POSITIVE_Y_FN, js)
+        self.assertIn("var fig = (" + gt_profile.POSITIVE_Y_FN + ")(out[0]);", js)
+        self.assertIn("return [fig, out[1],", js)
+        # "Show values": positive depths
+        self.assertEqual([r[0] for r in gt_profile.value_table(None, "day", store)[2]], ["0.1", "0.25", "0.5"])
+        self.assertIn("String(Number(store.depths[r]))", gt_profile.VALUES_FN)
+        # v2's profile is unchanged
+        # (v2's store labels "-0.10 m": test_v2_profile; v2's profile.js still draws y = -depth)
+        import pathlib
+        import v2
+        js_v2 = (pathlib.Path(v2.__file__).parent / "assets" / "profile.js").read_text(encoding="utf-8")
+        self.assertIn("return -store.depths[r];", js_v2)
+        v2_layout = v2_figures.profile_spec(store, "r")["layout"]
+        self.assertEqual(v2_layout["xaxis"]["title"]["text"], v2_texts_.PROFILE_XAXIS)
+        self.assertEqual(v2_layout["yaxis"]["title"]["text"], v2_texts_.PROFILE_YAXIS)
+        self.assertEqual((v2_texts_.PROFILE_XAXIS, v2_texts_.PROFILE_YAXIS), ("Temperature (°C)", "Depth (m)"))
+        self.assertLess(v2_layout["yaxis"]["range"][0], v2_layout["yaxis"]["range"][1])     # negative down
 
     def test_profile_full_error(self):
         """Full: a failed /daily for the profile: the time series is shown, the profile says why (the trumpet has its own data)"""

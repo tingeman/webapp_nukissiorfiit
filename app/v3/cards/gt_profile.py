@@ -21,6 +21,13 @@ overwrite each other. ``MARKER_FN`` is the marker as profile.js places it (the s
 ``draw.marker`` over the day, clamped to the store's days as profile.js), named
 ``MARKER_NAME``; ``day_marker`` is its Python reference.
 
+Positive depths (PLAN_v3-trumpet.md T7), as the trumpet shows them: the drawing template has
+a reversed depth axis from ``DEPTH_PAD * depth`` down to 0 and the titles "Temperature [°C]",
+"Depth [m]" (``v3.plots.profile.spec``); ``DRAW_JS`` negates the y values of profile.js's
+figure (``POSITIVE_Y_FN``; v2's profile.js draws ``-depth``, v2's axis, and stays unchanged),
+the hover text shows the store's ``labels``, the positive depths ("0.10 m",
+``v3.plots.profile.depth_label``), and "Show values" the store's positive ``depths``.
+
 The copy runs once per load (``data.copy_js(..., once=...)``: the tab store's "rev" drawn is
 kept in the card's "drawn" store), so a comparison pick, which patches the tab store, does
 not move the slider back to the last day.
@@ -47,9 +54,9 @@ Python references.
 "Show values" (``values.fold``, closed): the day shown per depth (depth, mean, min, max), plus
 the annual min and max while the envelope choice shows the annual envelope ("annual",
 "both": the drawing template's ``envelopes``, as profile.js decides), from the same profile
-store, filled by the drawing callback (``DRAW_JS``: ``VALUES_FN`` after v2's drawing; no
-request). Depths without any value shown that day are left out. ``value_table`` is its
-Python reference.
+store (the depths positive, m), filled by the drawing callback (``DRAW_JS``: ``VALUES_FN``
+after v2's drawing; no request). Depths without any value shown that day are left out.
+``value_table`` is its Python reference.
 
 Ids (``card_id(NAME, scope, part)``): "note", "body", "day" (slider), "back30", "back1",
 "fwd1", "fwd30" (the day steps), "envelope", "label", "graph", "table" (the fold's content),
@@ -181,7 +188,7 @@ def value_table(day, envelope, store) -> tuple | None:
         vals = [store[name][r][i] for name in names]
         if all(v is None for v in vals):
             continue
-        rows.append([f"{depth:g}"] + [_value(v) for v in vals])
+        rows.append([f"{abs(depth):g}"] + [_value(v) for v in vals])     # abs: "0", not "-0" (as JS)
     title = texts.PROFILE_TABLE_TITLE.format(day=v2_profile.day_text(d))
     return title, list(TABLE_HEAD_ANNUAL if annual else TABLE_HEAD), rows
 
@@ -208,14 +215,23 @@ VALUES_FN = """function profileValues(dayValue, envelope, store) {
 }""" % {"title": json.dumps(texts.PROFILE_TABLE_TITLE), "head": json.dumps(TABLE_HEAD),
         "head_annual": json.dumps(TABLE_HEAD_ANNUAL), "empty": json.dumps(texts.PROFILE_TABLE_EMPTY)}
 
+# profile.js draws y as -depth (v2's axis); v3's depth axis is positive, reversed (T7)
+POSITIVE_Y_FN = """function positiveY(fig) {
+  if (!fig || !fig.data) { return fig; }
+  return Object.assign({}, fig, {data: fig.data.map(function (t) {
+    return Object.assign({}, t, {y: (t.y || []).map(function (v) { return v === null ? null : -v; })});
+  })});
+}"""
+
 DRAW_JS = ("function (day, envelope, store) {\n"
            "  var dc = window.dash_clientside;\n"
            "  if (!store || !dc.nuki || !dc.nuki.profile) {\n"
            "    return [dc.no_update, dc.no_update, dc.no_update];\n"
            "  }\n"
            "  var out = dc.nuki.profile(day, envelope, store);     // [figure, label, (unused) shapes]\n"
+           "  var fig = (" + POSITIVE_Y_FN + ")(out[0]);\n"
            "  var table = (" + VALUES_FN + ")(day, envelope, store);\n"
-           "  return [out[0], out[1], table === null ? dc.no_update : table];\n"
+           "  return [fig, out[1], table === null ? dc.no_update : table];\n"
            "}").replace("valuesTable(", "(" + values.TABLE_FN + ")(")
 
 
