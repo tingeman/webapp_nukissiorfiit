@@ -12,7 +12,7 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 4. A grey band in the borehole time series marks the selected trumpet year and follows the slider.
 5. Layout: the profile and the trumpet cards side by side on wide windows, stacked on narrow ones; each plot close to
    square (height/width about 0.8 to 1.2), not stretched to the page width. The trumpet's per-depth table is folded
-   under its plot ("Show values").
+   under its plot ("Show values"); the profile gets the same fold with the selected day's values per depth.
 
 ## Current state
 - `app/v3/cards/trumpet.py`: trumpets from the tab's daily data (`store_part`), only years wholly within the loaded
@@ -49,7 +49,9 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 - A2: "Show values" is a fold (`html.Details`) under the trumpet plot, closed by default, with TSP's table (depth,
   max, min, mean, valid days) of the selected year and mode.
 - A3: the band uses TSP's colour (`ACCENT_BAND`) and label (`2023–2024` at the top).
-- A4: the profile card's own content is unchanged apart from its height and its place in the row.
+- A4: the profile card is unchanged apart from its height, its place in the row and its "Show values" fold: the
+  selected day per depth (depth, mean, min, max), plus the annual min and max when the envelope shows them;
+  it follows the day slider in the browser (no request).
 - A5: approving this plan approves the release steps in T5 (fast-forward `develop/main`, tag `2026.6.1`, build,
   pin; publishing as far as the share is reachable). Pushing and deploying stay with you.
 
@@ -66,7 +68,8 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 ### T2. Trumpet card UI: slider, label, mode switch, folded table, size; profile and trumpet side by side
 - Files: `app/v3/cards/trumpet.py`, `app/v3/plots/trumpet.py`, `app/v3/texts.py`, `app/v3/tabs.py` or
   `app/v3/callbacks.py` (the row of the two cards), `app/v3/cards/gt_profile.py` (height), `app/v3/assets/v3.css`, tests.
-- Acceptance: as Goal 2, 3, 5; years with any data, incomplete greyed; default = latest complete else latest.
+- Acceptance: as Goal 2, 3, 5; years with any data, incomplete greyed; default = latest complete else latest; both
+  folds (trumpet, profile) closed by default and following their slider.
 - Validation: unit tests; headless Edge check of the sizes at 1500, 1250, 1000, 800 and 450 px windows.
 - Agent: implementer (after T1: same files).
 
@@ -88,6 +91,6 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 - Agent: orchestrator; then your steps (publish if needed, push, deploy, checks).
 
 ## Out of scope
-- A table for the profile card; a page-level "show tables" switch.
+- A page-level "show tables" switch.
 - Trumpets on the v2 page.
 - Reverting the R14 workarounds (separate, after monitoring_db 2026.10.1 is deployed).
