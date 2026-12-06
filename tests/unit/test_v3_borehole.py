@@ -470,6 +470,74 @@ class CardsTest(BoreholeCase):
         self.assertEqual((setup["min"], setup["max"], setup["value"]),
                          (store["first"], store["first"] + store["n"] - 1, store["first"] + store["n"] - 1))
 
+    def test_profile_values(self):
+        """the profile's "Show values" (value_table, VALUES_FN's Python reference): the day's mean, min, max per depth (2 decimals), plus the annual min and max with the envelope "annual" or "both"; the day clamped to the data, the last day by default; no table without a profile"""
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
+        store = self.part("SIS2024-03", gt_profile.NAME)["store"]
+        last = store["first"] + store["n"] - 1
+        title, head, rows = gt_profile.value_table(None, "day", store)
+        self.assertEqual(title, texts.PROFILE_TABLE_TITLE.format(day="2024-10-18"))
+        self.assertEqual(head, ["Depth [m]", "Mean [°C]", "Min [°C]", "Max [°C]"])
+        self.assertEqual([r[0] for r in rows], ["0.1", "0.25", "0.5"])
+        i = last - store["first"]
+        self.assertEqual(rows[0][1:], [f"{store[k][0][i]:.2f}" for k in ("mean", "min", "max")])
+        for envelope in ("annual", "both"):
+            title, head, rows = gt_profile.value_table(last, envelope, store)
+            self.assertEqual(head[4:], ["Annual min [°C]", "Annual max [°C]"])
+            self.assertEqual(rows[2][4:], [gt_profile._value(store[k][2][i]) for k in ("amin", "amax")])
+        self.assertEqual(gt_profile.value_table(store["first"] - 50, "day", store)[0],
+                         texts.PROFILE_TABLE_TITLE.format(day="2024-10-14"))      # clamped to the first day
+        self.assertEqual(gt_profile.value_table(last, "nonsense", store)[1], gt_profile.TABLE_HEAD)
+        self.assertIsNone(gt_profile.value_table(None, "day", {"keys": []}))
+        self.assertIsNone(gt_profile.value_table(None, "day", None))
+
+    def test_profile_values_gaps(self):
+        """value_table leaves out a depth without any value shown that day, and leaves a missing value blank"""
+        store = {"keys": ["a", "b"], "depths": [0.5, 2.0], "first": 100, "n": 2,
+                 "mean": [[1.0, 2.0], [None, 3.0]], "min": [[0.5, 1.5], [None, 2.5]], "max": [[1.5, 2.5], [None, 3.5]],
+                 "amin": [[0.0, 0.0], [-1.0, -1.0]], "amax": [[2.0, 2.0], [None, 4.0]],
+                 "draw": {"envelopes": {"day": ["day-band", "mean"], "annual": ["annual-max", "annual-min", "mean"],
+                                        "both": ["annual-max", "annual-min", "day-band", "mean"]}}}
+        self.assertEqual(gt_profile.value_table(100, "day", store)[2], [["0.5", "1.00", "0.50", "1.50"]])
+        self.assertEqual(gt_profile.value_table(100, "both", store)[2],
+                         [["0.5", "1.00", "0.50", "1.50", "0.00", "2.00"], ["2", "", "", "", "-1.00", ""]])
+
+    def test_profile_card(self):
+        """the profile card: the plot 600 px tall (v3 only: v2 keeps 460) and at most 750 px wide, the drawing template 600 px tall too; the "Show values" fold (closed) under it, filled by the drawing callback with the table of VALUES_FN after v2's drawing"""
+        from v2 import figures as v2_figures
+        from v3.plots import profile as v3_profile
+        card = json.loads(json.dumps(gt_profile.layout("SIS2024-03").to_plotly_json(), default=lambda o: o.to_plotly_json()))
+        graph = [c for c in components(card) if c["props"].get("id") == {"card": "gt_profile", "scope": "SIS2024-03",
+                                                                          "part": "graph"}][0]
+        self.assertEqual(graph["props"]["style"], {"height": "600px", "maxWidth": "750px"})
+        self.assertEqual(graph["props"]["figure"]["layout"]["height"], 600)
+        folds = [c for c in components(card) if c["type"] == "Details"]
+        self.assertEqual(len(folds), 1)
+        self.assertNotIn("open", folds[0]["props"])
+        self.assertEqual(folds[0]["props"]["children"][1]["props"]["id"],
+                         {"card": "gt_profile", "scope": "SIS2024-03", "part": "table"})
+        self.assertEqual((v3_profile.PROFILE_HEIGHT, v2_figures.PROFILE_HEIGHT), (600, 460))
+        model = self.model()
+        self.open(model, "SIS2024-03", period=TEKBOX_DAYS)
+        store = self.part("SIS2024-03", gt_profile.NAME)["store"]
+        self.assertEqual(store["draw"]["layout"]["height"], 600)
+        self.assertEqual(v2_figures.profile_spec(store, "r")["layout"]["height"], 460)
+        js = gt_profile.DRAW_JS
+        self.assertIn("dc.nuki.profile(day, envelope, store)", js)
+        self.assertIn("function profileValues(dayValue, envelope, store)", js)
+        self.assertIn("function valuesTable(title, head, rows, empty)", js)
+        self.assertNotIn("return valuesTable(", js)             # the call is to the inlined function
+        for text in (gt_profile.TABLE_HEAD, gt_profile.TABLE_HEAD_ANNUAL, texts.PROFILE_TABLE_TITLE,
+                     texts.PROFILE_TABLE_EMPTY):
+            self.assertIn(json.dumps(text), js)
+        self.assertIn('kinds.indexOf("annual-max") >= 0', js)       # as profile.js decides
+        deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
+        draw = [d for d in deps if d.get("clientside_function") and '"part":"day"' in " ".join(i["id"] for i in d["inputs"])]
+        self.assertEqual(len(draw), 1)
+        self.assertTrue(draw[0]["output"].startswith('..{"card":"gt_profile","part":"graph","scope":["MATCH"]}.figure'))
+        self.assertTrue(draw[0]["output"].endswith('...{"card":"gt_profile","part":"table","scope":["MATCH"]}.children..'))
+
     def test_profile_full_error(self):
         """Full: a failed /daily for the profile: the time series is shown, the profile says why (the trumpet has its own data)"""
         model = self.model()

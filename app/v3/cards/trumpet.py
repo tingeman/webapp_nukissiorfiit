@@ -1,6 +1,8 @@
 """The annual trumpet plot card of a borehole tab (PLAN_v3-layout_COMPLETE.md T5; its own data:
-PLAN_v3-trumpet.md T1): a year picker and the trumpet curve of that hydrological year
-(``v3.plots.trumpet``, ported from webapp_grl_tsp).
+PLAN_v3-trumpet.md T1; its controls: T2): a year slider, a Means / Daily extremes switch, the
+trumpet curve of that hydrological year (``v3.plots.trumpet``) and its values folded under it,
+as the webapp_grl_tsp app's trumpet section (``callbacks.year_marks``, ``year_label``,
+``trumpet_table``, ``draw_year``; ``layout.trumpet_section``), drawn in the browser.
 
 Data: its own, independent of the period, Daily/Full and the zoom
 -----------------------------------------------------------------
@@ -30,9 +32,14 @@ tab's stores of v3/cards/data.py:
                      the next trigger retries), "pending" (a load in flight, as data.py's)}
     load_id(scope)   {"card": "trumpet-load", ...}   the trumpet request the loader loads, set
                      by the gates (``load_request``: key, scope, logger, station, devices)
+    view_id(scope)   {"card": "trumpet-view", ...}   what is shown: None, or {"rev" (of the
+                     trumpet store drawn), "year", "mode"}, written by the drawing; the copy
+                     reads it, so a revisit of the tab (a new card) shows the same year and
+                     mode again (see "Drawing")
 
-Inside the card (``card_id(NAME, scope, part)``): "note", "body", "year" (dropdown), "graph",
-"drawn" (dcc.Store: the trumpet store "rev" drawn).
+Inside the card (``card_id(NAME, scope, part)``): "note", "body", "year" (dcc.Slider), "label"
+(under the slider), "mode" (RadioItems), "graph", "table" (the "Show values" fold's content,
+v3/cards/values.py), "drawn" (dcc.Store: the trumpet store "rev" drawn).
 
 How the callbacks resolve (the renderer's rules: v3/cards/data.py, tests/unit/test_v3_wiring.py)
 -------------------------------------------------------------------------------------------------
@@ -41,7 +48,9 @@ content (request store, cards) may exist for them. A callback with one of these 
 Output (without ``prevent_initial_call``) or Input is resolved from that chunk, so it must find
 all its parts there: the gate and the loader use only the outside stores and the page's
 ``model``. Only the copy, the drawing and the revisit gate use the card (their first Output, or
-Input, is inside the tab content, so they run for the tab shown).
+Input, is inside the tab content, so they run for the tab shown); the drawing's Output to the
+view store comes after its card Outputs, with ``prevent_initial_call``, so the stores chunk
+does not resolve it.
 
 After the tab's own load: the gates (clientside; ``gate`` and ``revisit`` their Python references)
 --------------------------------------------------------------------------------------------------
@@ -79,18 +88,43 @@ other exception (logged here, once): the part is a note (``texts.TRUMPET_ERROR``
 request's key, so the card shows it, and the key store's key is None, so the next trigger (a
 revisit, a tab load, a pick) retries.
 
-Drawing (clientside, no request): ``COPY_JS`` (Input the trumpet store, State the request) puts
-the part into the year picker, the note and the body, once per trumpet load ("rev", kept in
-the "drawn" store); while the store holds another key (loading, or the tab's load has not
-landed yet) the card says ``texts.CARD_LOADING``. ``DRAW_JS``: the year picked -> its figure.
+Drawing (clientside, no request, not even to this server)
+---------------------------------------------------------
+``COPY_JS`` (Input the trumpet store; State the request, the "drawn" store and the view store)
+sets up the slider (min, max, marks, value), the mode switch, the note and the body, once per
+trumpet load ("rev", kept in the "drawn" store: a comparison pick or another period, which
+leave the trumpet store alone, change nothing); while the store holds another key (loading,
+or the tab's load has not landed yet) the card says ``texts.CARD_LOADING``. The year: the
+view store's year when the view store holds this load's rev (a revisit of the tab: the new
+card shows what the old one showed), else the part's default. The mode: the view store's
+(kept across loads, as a setting; ``DEFAULT_MODE`` at first).
+
+``DRAW_JS`` (Inputs the slider, the switch and the "drawn" store, so a new load draws even
+when its year and mode equal the last ones; State the trumpet store and the request): the
+figure, the label under the slider and the table of that year and mode, all from the part,
+and the view store {"rev", "year", "mode"}.
+
+The slider (webapp_grl_tsp's): every year with data as a mark (``year_marks``: labels thinned
+to ``MAX_YEAR_LABELS``, the years incomplete in "means" mode grey and italic, ``step=None``:
+only the marks can be picked), ``included=False``, ``updatemode="mouseup"``. The label under
+it: the period, plus " · incomplete: N % of the days" when the year is incomplete in the mode
+shown (``year_label``). The table (``year_table``): depth, max, min, mean, valid days of the
+year and mode, titled with the period and the mode, in the "Show values" fold (closed).
+
+Size: the plot ``tr.TR_HEIGHT`` (600 px) tall and at most ``v3.plots.SQUARE_MAX_WIDTH`` wide
+(``square_style``), left-aligned; the tab places this card next to the profile on wide
+windows (``v3.tabs.ROWS``).
 
 The part (``trumpet_part``): {"note"} without data, else {"years", "default" (``all_trumpets``'
-default_year: the latest year complete in "means" mode, else the latest), "options",
-"figures": {mode: {year: figure}} of both modes, "trumpets": {mode: {year: trumpet dict}}
-(``v2.trumpet.trumpet``: depths, max, min, mean, valid days, coverage, complete), "note":
-None}, for every hydrological year with data (a few years x two modes x a few KB). The card
-draws ``DRAWN_MODE``; the other mode and the per-year dicts are there for the mode switch, the
-year label and the table (PLAN_v3-trumpet.md T2).
+default_year: the latest year complete in "means" mode, else the latest), "min", "max",
+"marks" (the slider's), "figures": {mode: {year: figure}}, "labels": {mode: {year:
+{"period", "incomplete" (text or None)}}}, "tables": {mode: {year: {"title", "rows" (texts)}}},
+"note": None}, for every hydrological year with data and both modes (a few years x two modes
+x a few KB; the table cells are formatted here, so the browser only lays them out).
+
+For the year band in the time series (T3): the year shown is the slider's value
+(``card_id(NAME, scope, "year")``, inside the tab content, as the time series card), and the
+view store's "year" (outside it: it survives the time series' redraws and a revisit).
 
 Requests per action: opening a borehole tab: one /daily request set over the record, after
 the tab's own; another logger choice or mast: one; anything else: none.
@@ -113,8 +147,9 @@ from v2 import texts as v2_texts
 from v2 import trumpet as v2_trumpet
 
 from .. import texts
+from ..plots import square_style
 from ..plots import trumpet as tr
-from . import TabContext, card_id, data
+from . import TabContext, card_id, data, values
 
 logger = logging.getLogger("nuki.v3")
 
@@ -122,7 +157,14 @@ NAME = "trumpet"
 STORE = "trumpet-store"
 KEY = "trumpet-key"
 LOAD = "trumpet-load"
-DRAWN_MODE = "means"        # the mode drawn (T2 adds the switch)
+VIEW = "trumpet-view"
+MODES = v2_trumpet.MODES            # ("means", "extremes")
+DEFAULT_MODE = "means"
+MODE_NAMES = {"means": texts.TRUMPET_MODE_MEANS, "extremes": texts.TRUMPET_MODE_EXTREMES}
+MAX_YEAR_LABELS = 12                # slider labels (webapp_grl_tsp callbacks.MAX_YEAR_LABELS)
+INCOMPLETE_MARK = {"color": "#adb5bd", "fontStyle": "italic"}      # an incomplete year's mark
+TABLE_HEAD = [texts.TRUMPET_TABLE_DEPTH, texts.TRUMPET_TABLE_MAX, texts.TRUMPET_TABLE_MIN,
+              texts.TRUMPET_TABLE_MEAN, texts.TRUMPET_TABLE_DAYS]
 DEVICE_FIELDS = ("id", "value", "label", "display_name", "station", "first", "last", "installations")
 
 
@@ -138,30 +180,86 @@ def load_id(scope) -> dict:
     return {"card": LOAD, "scope": scope}
 
 
+def view_id(scope) -> dict:
+    return {"card": VIEW, "scope": scope}
+
+
 def tab_stores(scope: str) -> list:
     """The card's stores outside the tab content (``v3.layout.tab_stores``)."""
     return [dcc.Store(id=store_id(scope), data=None), dcc.Store(id=key_id(scope), data=None),
-            dcc.Store(id=load_id(scope), data=None)]
+            dcc.Store(id=load_id(scope), data=None), dcc.Store(id=view_id(scope), data=None)]
 
 
 def layout(scope: str, tab: TabContext | None = None):
+    mode = dbc.RadioItems(
+        id=card_id(NAME, scope, "mode"), value=DEFAULT_MODE,
+        options=[{"label": MODE_NAMES[m], "value": m} for m in MODES],
+        className="btn-group", inputClassName="btn-check",
+        labelClassName="btn btn-outline-primary btn-sm", labelCheckedClassName="active")
+    slider = dcc.Slider(
+        id=card_id(NAME, scope, "year"), min=0, max=1, step=None, marks={}, value=None,
+        included=False, allow_direct_input=False, updatemode="mouseup")
     return dbc.Card(dbc.CardBody([
         html.Div(texts.CARD_TITLES[NAME], className="nuki-card-title"),
         dcc.Store(id=card_id(NAME, scope, "drawn")),        # the trumpet store "rev" drawn
         html.Div(texts.CARD_LOADING, id=card_id(NAME, scope, "note"), className="nuki-profile-note"),
         html.Div([
             dbc.Row([
-                v2_layout._field(texts.TRUMPET_YEAR, dcc.Dropdown(id=card_id(NAME, scope, "year"), options=[],
-                                                                  clearable=False), xs=12, md=6, xl=4),
+                v2_layout._field(texts.TRUMPET_YEAR, html.Div([
+                    html.Div(slider, className="nuki-v3-year-slider"),
+                    html.Div(id=card_id(NAME, scope, "label"), className="nuki-v3-year-label"),
+                ]), xs=12),
+                v2_layout._field(texts.TRUMPET_MODE, html.Div(mode, title=texts.TRUMPET_MODE_HELP), xs=12),
             ], className="g-2 mb-2"),
+            # explicit height: created inside the hidden body
             dcc.Graph(id=card_id(NAME, scope, "graph"), config=v2_layout.CONFIG,
-                      style={"height": f"{tr.TR_HEIGHT}px"}, figure=tr.empty_figure("")),
+                      style=square_style(tr.TR_HEIGHT), figure=tr.empty_figure("")),
+            values.fold(card_id(NAME, scope, "table")),
         ], id=card_id(NAME, scope, "body"), style={"display": "none"}),
     ]), id=card_id(NAME, scope), className="nuki-card nuki-v3-card mb-3")
 
 
-def year_label(year: int) -> str:
+def period_text(year: int) -> str:
+    """'2023–2024': hydrological year ``year`` (1 August ``year`` to 31 July ``year + 1``)."""
     return f"{year}–{year + 1}"
+
+
+def year_marks(trumpets: dict) -> dict:
+    """The slider's marks ({"2023": {"label", "style"}}) of ``all_trumpets``: every year with
+    data, labels thinned to at most MAX_YEAR_LABELS (the last always labelled), the years
+    incomplete in "means" mode grey and italic (webapp_grl_tsp ``callbacks.year_marks``)."""
+    years = trumpets["years"]
+    step = max(1, -(-len(years) // MAX_YEAR_LABELS))
+    marks = {}
+    for i, y in enumerate(years):
+        complete = trumpets["means"][str(y)]["complete"]
+        show = i % step == 0 or i == len(years) - 1
+        marks[str(y)] = {"label": str(y) if show else "", "style": {} if complete else dict(INCOMPLETE_MARK)}
+    return marks
+
+
+def year_label(t: dict) -> dict:
+    """The label under the slider of a ``v2.trumpet.trumpet`` dict, as data for the browser:
+    {"period": "2023–2024", "incomplete": "incomplete: 86 % of the days", or None for a
+    complete year} (webapp_grl_tsp ``callbacks.year_label``)."""
+    incomplete = None
+    if not t["complete"]:
+        incomplete = texts.TRUMPET_INCOMPLETE.format(coverage=tr.coverage_text(t))
+    return {"period": texts.TRUMPET_SELECTED.format(period=period_text(t["year"])), "incomplete": incomplete}
+
+
+def _value(v) -> str:
+    return "" if v is None else f"{v:.2f}"
+
+
+def year_table(t: dict, mode: str) -> dict:
+    """The table of a ``v2.trumpet.trumpet`` dict: {"title", "rows"} (texts; rows: depth, max,
+    min, mean, valid days, as webapp_grl_tsp ``callbacks.trumpet_table``; no rows for a year
+    without values: the browser shows TRUMPET_TABLE_EMPTY)."""
+    rows = [[f"{d:g}", _value(mx), _value(mn), _value(me), str(n)]
+            for d, mx, mn, me, n in zip(t["depths"], t["max"], t["min"], t["mean"], t["valid_days"])]
+    return {"title": texts.TRUMPET_TABLE_TITLE.format(period=period_text(t["year"]), mode=MODE_NAMES[mode]),
+            "rows": rows}
 
 
 # ---- the gates (clientside; see the module docstring) -------------------------------------------
@@ -270,10 +368,12 @@ def trumpet_part(selected: list, hole: str) -> dict:
         return {"note": texts.TRUMPET_NO_DATA}
     figures = {mode: {str(y): tr.trumpet_figure(trumpets[mode][str(y)], hole, trumpets["x_range"][mode],
                                                 trumpets["depth_max"]).to_plotly_json() for y in years}
-               for mode in v2_trumpet.MODES}
-    return {"years": years, "default": trumpets["default_year"],
-            "options": [{"label": year_label(y), "value": y} for y in years],
-            "figures": figures, "trumpets": {mode: trumpets[mode] for mode in v2_trumpet.MODES}, "note": None}
+               for mode in MODES}
+    per_year = lambda f: {mode: {str(y): f(trumpets[mode][str(y)], mode) for y in years}  # noqa: E731
+                          for mode in MODES}
+    return {"years": years, "default": trumpets["default_year"], "min": years[0], "max": years[-1],
+            "marks": year_marks(trumpets), "figures": figures,
+            "labels": per_year(lambda t, mode: year_label(t)), "tables": per_year(year_table), "note": None}
 
 
 def fetch_part(client, req: dict, today: dt.date | None = None):
@@ -323,28 +423,49 @@ def load_outputs(client, req: dict | None):
 
 _FRESH_JS = ("  var want = req ? JSON.stringify([req.scope, req.logger]) : null;\n"
              "  var fresh = !!(tstore && want !== null && JSON.stringify(tstore.key) === want);\n")
+_MODES_JS = (f"  var MODES = {json.dumps(list(MODES))}, DEFAULT_MODE = {json.dumps(DEFAULT_MODE)};\n")
 
-COPY_JS = ("function (tstore, req, drawn) {\n"
+COPY_JS = ("function (tstore, req, drawn, view) {\n"
            "  var dc = window.dash_clientside;\n"
            f"  var LOADING = {json.dumps(texts.CARD_LOADING)};\n"
-           + _FRESH_JS +
+           + _FRESH_JS + _MODES_JS +
            "  var rev = fresh && tstore.rev ? tstore.rev : null;\n"
            "  if (rev !== null && rev === drawn) {\n"
-           "    return [dc.no_update, dc.no_update, dc.no_update, dc.no_update, dc.no_update];\n"
+           "    return [dc.no_update, dc.no_update, dc.no_update, dc.no_update, dc.no_update, dc.no_update,\n"
+           "            dc.no_update, dc.no_update];\n"
            "  }\n"
+           "  var mode = (view && MODES.indexOf(view.mode) >= 0) ? view.mode : DEFAULT_MODE;\n"
            "  var part = fresh ? (tstore.part || null) : null;\n"
-           "  if (!part) { return [[], null, (req && req.logger) ? LOADING : '', {display: 'none'}, rev]; }\n"
-           "  if (!part.figures) { return [[], null, part.note, {display: 'none'}, rev]; }\n"
-           "  return [part.options, part.default, part.note, {}, rev];\n"
+           "  if (!part) {\n"
+           "    return [0, 1, {}, null, mode, (req && req.logger) ? LOADING : '', {display: 'none'}, rev];\n"
+           "  }\n"
+           "  if (!part.figures) { return [0, 1, {}, null, mode, part.note, {display: 'none'}, rev]; }\n"
+           "  var kept = view && view.rev === rev && part.years.indexOf(view.year) >= 0;\n"
+           "  return [part.min, part.max, part.marks, kept ? view.year : part.default, mode, part.note, {}, rev];\n"
            "}")
 
-DRAW_JS = ("function (year, tstore, req) {\n"
+DRAW_JS = ("function (year, mode, drawn, tstore, req) {\n"
            "  var dc = window.dash_clientside;\n"
-           + _FRESH_JS +
+           "  var keep = [dc.no_update, dc.no_update, dc.no_update, dc.no_update];\n"
+           + _FRESH_JS + _MODES_JS +
            "  var part = fresh ? tstore.part : null;\n"
-           "  if (!part || !part.figures || year === null || year === undefined) { return dc.no_update; }\n"
-           f"  var figs = part.figures[{json.dumps(DRAWN_MODE)}] || {{}};\n"
-           "  return figs[String(year)] || dc.no_update;\n"
+           "  if (!part || !part.figures || year === null || year === undefined) { return keep; }\n"
+           "  if (MODES.indexOf(mode) < 0) { mode = DEFAULT_MODE; }\n"
+           "  var y = String(year);\n"
+           "  var fig = (part.figures[mode] || {})[y];\n"
+           "  if (!fig) { return keep; }\n"
+           "  var el = function (type, children, className) {\n"
+           "    var props = {children: children};\n"
+           "    if (className) { props.className = className; }\n"
+           "    return {type: type, namespace: 'dash_html_components', props: props};\n"
+           "  };\n"
+           "  var lab = (part.labels[mode] || {})[y];\n"
+           "  var label = !lab ? '' : !lab.incomplete ? el('Strong', lab.period)\n"
+           "    : [el('Strong', lab.period), el('Span', ' · ' + lab.incomplete, 'text-muted')];\n"
+           "  var tb = (part.tables[mode] || {})[y] || {title: '', rows: []};\n"
+           f"  var table = ({values.TABLE_FN})(tb.title, {json.dumps(TABLE_HEAD)}, tb.rows,\n"
+           f"                                  {json.dumps(texts.TRUMPET_TABLE_EMPTY)});\n"
+           "  return [fig, label, table, {rev: tstore.rev, year: Number(year), mode: mode}];\n"
            "}")
 
 
@@ -380,20 +501,29 @@ def register(app, page) -> None:
 
     app.clientside_callback(
         COPY_JS,                # once per trumpet load: a year picked stays
-        Output(card_id(NAME, MATCH, "year"), "options"),       # first: inside the tab content
+        Output(card_id(NAME, MATCH, "year"), "min"),           # first: inside the tab content
+        Output(card_id(NAME, MATCH, "year"), "max"),
+        Output(card_id(NAME, MATCH, "year"), "marks"),
         Output(card_id(NAME, MATCH, "year"), "value"),
+        Output(card_id(NAME, MATCH, "mode"), "value"),
         Output(card_id(NAME, MATCH, "note"), "children"),
         Output(card_id(NAME, MATCH, "body"), "style"),
         Output(card_id(NAME, MATCH, "drawn"), "data"),
         Input(store_id(MATCH), "data"),
         State(data.request_id(MATCH), "data"),
         State(card_id(NAME, MATCH, "drawn"), "data"),
+        State(view_id(MATCH), "data"),
     )
     app.clientside_callback(
-        DRAW_JS,
-        Output(card_id(NAME, MATCH, "graph"), "figure"),
+        DRAW_JS,                # the year and mode shown; the view store remembers them
+        Output(card_id(NAME, MATCH, "graph"), "figure"),       # first: inside the tab content
+        Output(card_id(NAME, MATCH, "label"), "children"),
+        Output(card_id(NAME, MATCH, "table"), "children"),
+        Output(view_id(MATCH), "data"),
         Input(card_id(NAME, MATCH, "year"), "value"),
+        Input(card_id(NAME, MATCH, "mode"), "value"),
+        Input(card_id(NAME, MATCH, "drawn"), "data"),
         State(store_id(MATCH), "data"),
         State(data.request_id(MATCH), "data"),
-        prevent_initial_call=True,
+        prevent_initial_call=True,      # also: not resolved from the stores chunk (view store)
     )

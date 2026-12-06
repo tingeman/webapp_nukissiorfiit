@@ -20,4 +20,18 @@ Contract of every builder module here:
     lines        generic line panels (one per unit group) for masts and recording devices
     profile      the ground temperature profile store (v2 profile/figures)
     trumpet      the annual trumpet figure (ported from webapp_grl_tsp)
+
+Size of the near-square plots (the profile and the trumpet, PLAN_v3-trumpet.md T2):
+``SQUARE_HEIGHT`` px tall, at most ``SQUARE_MAX_WIDTH`` px wide (height/width >= 0.8); on a
+narrower card the width shrinks with it and the height stays (taller than wide, as in the
+webapp_grl_tsp app). The cards give the graph both (``square_style``).
 """
+
+SQUARE_HEIGHT = 600
+SQUARE_MAX_WIDTH = 750
+
+
+def square_style(height: int = SQUARE_HEIGHT) -> dict:
+    """The style of a near-square dcc.Graph: its height (explicit: it may be created inside a
+    hidden body) and the max width; left-aligned in its card."""
+    return {"height": f"{height}px", "maxWidth": f"{SQUARE_MAX_WIDTH}px"}

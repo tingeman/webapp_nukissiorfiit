@@ -50,6 +50,8 @@ CARD_TITLES = {
 }
 CARD_PLACEHOLDER = "This card is under construction."
 CARD_LOADING = "Loading the data…"      # a card while its tab's data is being loaded
+# the fold under the profile and the trumpet plots (v3/cards/values.py), closed by default
+VALUES_SHOW = "Show values"
 
 # ---- tab data (v3/cards/data.py) -----------------------------------------------------------------
 TAB_NO_DATA = "No data at this installation between {start} and {end}."
@@ -60,8 +62,38 @@ INFO_KIND_DAILY = "daily, for the profile"
 GT_NO_DATA = "No ground temperature data at this installation in the chosen period."
 PROFILE_NO_GROUND = ("No ground temperature data at this installation in the chosen period, so "
                      "there is no profile.")
+# the profile's table ("Show values"): the day shown ({day} YYYY-MM-DD), per depth; the annual
+# columns only while the envelope choice shows the annual envelope
+PROFILE_TABLE_TITLE = "{day} · daily values"
+PROFILE_TABLE_DEPTH = "Depth [m]"
+PROFILE_TABLE_MEAN = "Mean [°C]"
+PROFILE_TABLE_MIN = "Min [°C]"
+PROFILE_TABLE_MAX = "Max [°C]"
+PROFILE_TABLE_ANNUAL_MIN = "Annual min [°C]"
+PROFILE_TABLE_ANNUAL_MAX = "Annual max [°C]"
+PROFILE_TABLE_EMPTY = "No values on this day."
 TRUMPET_YEAR = "Hydrological year (1 August to 31 July)"
-TRUMPET_NO_DATA = ("No ground temperature data at this installation from the selected logger(s), so "
+# the label under the year slider (webapp_grl_tsp texts YEAR_SELECTED, YEAR_INCOMPLETE): {period}
+# "2023–2024"; when the year is incomplete in the mode shown, " · " and TRUMPET_INCOMPLETE
+# ({coverage}: "86" or a range over the depths, "5–37", v3.plots.trumpet.coverage_text)
+TRUMPET_SELECTED = "{period}"
+TRUMPET_INCOMPLETE = "incomplete: {coverage} % of the days"
+# the mode switch (webapp_grl_tsp MODE, MODE_MEANS, MODE_EXTREMES, MODE_HELP)
+TRUMPET_MODE = "Trumpet values"
+TRUMPET_MODE_MEANS = "Daily means"
+TRUMPET_MODE_EXTREMES = "Daily extremes"
+TRUMPET_MODE_HELP = ("Daily means: maximum, minimum and average of the daily mean temperatures (days "
+                     "with at least 90 % of the usual measurements). Daily extremes: the highest daily "
+                     "maximum and lowest daily minimum.")
+# the trumpet's table (webapp_grl_tsp TABLE_*): {period} "2023–2024", {mode} the mode's name above
+TRUMPET_TABLE_TITLE = "{period} · {mode}"
+TRUMPET_TABLE_DEPTH = "Depth [m]"
+TRUMPET_TABLE_MAX = "Max [°C]"
+TRUMPET_TABLE_MIN = "Min [°C]"
+TRUMPET_TABLE_MEAN = "Mean [°C]"
+TRUMPET_TABLE_DAYS = "Valid days"
+TRUMPET_TABLE_EMPTY = "No values for this year."
+TRUMPET_NO_DATA =("No ground temperature data at this installation from the selected logger(s), so "
                    "there is no trumpet plot.")
 TRUMPET_ERROR = "The daily data for the trumpet plot could not be loaded. {reason}"
 

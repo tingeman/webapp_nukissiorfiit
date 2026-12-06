@@ -20,8 +20,20 @@ The copy runs once per load (``data.copy_js(..., once=...)``: the tab store's "r
 kept in the card's "drawn" store), so a comparison pick, which patches the tab store, does
 not move the slider back to the last day.
 
+Size (PLAN_v3-trumpet.md T2): the plot is ``v3.plots.profile.PROFILE_HEIGHT`` (600 px) tall
+and at most ``v3.plots.SQUARE_MAX_WIDTH`` wide (``square_style``), left-aligned; the tab
+places this card next to the trumpet on wide windows (``v3.tabs.ROWS``).
+
+"Show values" (``values.fold``, closed): the day shown per depth (depth, mean, min, max), plus
+the annual min and max while the envelope choice shows the annual envelope ("annual",
+"both": the drawing template's ``envelopes``, as profile.js decides), from the same profile
+store, filled by the drawing callback (``DRAW_JS``: ``VALUES_FN`` after v2's drawing; no
+request). Depths without any value shown that day are left out. ``value_table`` is its
+Python reference.
+
 Ids (``card_id(NAME, scope, part)``): "note", "body", "day" (slider), "envelope", "label",
-"graph", "store" (dcc.Store: the profile store), "drawn" (dcc.Store: the load drawn).
+"graph", "table" (the fold's content), "store" (dcc.Store: the profile store), "drawn"
+(dcc.Store: the load drawn).
 """
 from __future__ import annotations
 
@@ -36,8 +48,8 @@ from v2 import profile as v2_profile
 from v2 import texts as v2_texts
 
 from .. import texts
-from ..plots import profile
-from . import TabContext, card_id, data, gt_timeseries
+from ..plots import profile, square_style
+from . import TabContext, card_id, data, gt_timeseries, values
 
 NAME = "gt_profile"
 NEEDS_DAILY = True
@@ -68,8 +80,9 @@ def layout(scope: str, tab: TabContext | None = None):
             html.Div(id=card_id(NAME, scope, "label"), className="nuki-info"),
             # explicit height: created inside the hidden body (see v2.layout.profile_section)
             dcc.Graph(id=card_id(NAME, scope, "graph"), config=v2_layout.CONFIG,
-                      style={"height": f"{figures.PROFILE_HEIGHT}px"},
-                      figure=figures.empty_figure("", figures.PROFILE_HEIGHT)),
+                      style=square_style(profile.PROFILE_HEIGHT),
+                      figure=figures.empty_figure("", profile.PROFILE_HEIGHT)),
+            values.fold(card_id(NAME, scope, "table")),
         ], id=card_id(NAME, scope, "body"), style={"display": "none"}),
     ]), id=card_id(NAME, scope), className="nuki-card nuki-v3-card mb-3")
 
@@ -112,11 +125,69 @@ def _copy_body() -> str:
             "          s.hidden ? null : part.store];")
 
 
-DRAW_JS = """function (day, envelope, store) {
-  var dc = window.dash_clientside;
-  if (!store || !dc.nuki || !dc.nuki.profile) { return [dc.no_update, dc.no_update, dc.no_update]; }
-  return dc.nuki.profile(day, envelope, store);
-}"""
+# ---- "Show values" (the fold under the plot) -------------------------------------------------
+
+TABLE_HEAD = [texts.PROFILE_TABLE_DEPTH, texts.PROFILE_TABLE_MEAN, texts.PROFILE_TABLE_MIN, texts.PROFILE_TABLE_MAX]
+TABLE_HEAD_ANNUAL = TABLE_HEAD + [texts.PROFILE_TABLE_ANNUAL_MIN, texts.PROFILE_TABLE_ANNUAL_MAX]
+
+
+def _value(v) -> str:
+    return "" if v is None else f"{v:.2f}"
+
+
+def value_table(day, envelope, store) -> tuple | None:
+    """(title, head, rows) of the fold for the slider's ``day`` (days since 1970-01-01; None:
+    the last day; clamped to the store's days, as profile.js) and the ``envelope`` choice; None
+    without a profile. ``VALUES_FN``'s Python reference."""
+    if not store or not store.get("keys") or not store.get("draw"):
+        return None
+    first, last = store["first"], store["first"] + store["n"] - 1
+    d = last if day is None else min(max(round(float(day)), first), last)
+    i = d - first
+    envelopes = store["draw"]["envelopes"]
+    annual = "annual-max" in (envelopes.get(envelope) or envelopes["day"])
+    names = ("mean", "min", "max") + (("amin", "amax") if annual else ())
+    rows = []
+    for r, depth in enumerate(store["depths"]):
+        vals = [store[name][r][i] for name in names]
+        if all(v is None for v in vals):
+            continue
+        rows.append([f"{depth:g}"] + [_value(v) for v in vals])
+    title = texts.PROFILE_TABLE_TITLE.format(day=v2_profile.day_text(d))
+    return title, list(TABLE_HEAD_ANNUAL if annual else TABLE_HEAD), rows
+
+
+VALUES_FN = """function profileValues(dayValue, envelope, store) {
+  if (!store || !store.keys || !store.keys.length || !store.draw) { return null; }
+  var last = store.first + store.n - 1;
+  var day = (dayValue === null || dayValue === undefined || isNaN(dayValue)) ? last : Math.round(Number(dayValue));
+  day = Math.min(Math.max(day, store.first), last);
+  var i = day - store.first;
+  var kinds = store.draw.envelopes[envelope] || store.draw.envelopes.day;
+  var annual = kinds.indexOf("annual-max") >= 0;
+  var names = annual ? ["mean", "min", "max", "amin", "amax"] : ["mean", "min", "max"];
+  var text = function (v) { return (v === null || v === undefined) ? "" : Number(v).toFixed(2); };
+  var rows = [];
+  for (var r = 0; r < store.depths.length; r++) {
+    var vals = names.map(function (n) { return store[n][r][i]; });
+    if (vals.every(function (v) { return v === null || v === undefined; })) { continue; }
+    rows.push([String(Number(store.depths[r]))].concat(vals.map(text)));
+  }
+  var iso = new Date(day * 86400000).toISOString().slice(0, 10);
+  var title = %(title)s.replace("{day}", iso);
+  return valuesTable(title, annual ? %(head_annual)s : %(head)s, rows, %(empty)s);
+}""" % {"title": json.dumps(texts.PROFILE_TABLE_TITLE), "head": json.dumps(TABLE_HEAD),
+        "head_annual": json.dumps(TABLE_HEAD_ANNUAL), "empty": json.dumps(texts.PROFILE_TABLE_EMPTY)}
+
+DRAW_JS = ("function (day, envelope, store) {\n"
+           "  var dc = window.dash_clientside;\n"
+           "  if (!store || !dc.nuki || !dc.nuki.profile) {\n"
+           "    return [dc.no_update, dc.no_update, dc.no_update, dc.no_update];\n"
+           "  }\n"
+           "  var out = dc.nuki.profile(day, envelope, store);\n"
+           "  var table = (" + VALUES_FN + ")(day, envelope, store);\n"
+           "  return out.concat([table === null ? dc.no_update : table]);\n"
+           "}").replace("valuesTable(", "(" + values.TABLE_FN + ")(")
 
 
 def register(app, page) -> None:
@@ -135,12 +206,13 @@ def register(app, page) -> None:
         State(card_id(NAME, MATCH, "drawn"), "data"),
     )
     # v2's drawing (assets/profile.js): the profile of the day, its label, the day marker on
-    # the time series card
+    # the time series card; then the values of the day ("Show values")
     app.clientside_callback(
         DRAW_JS,
         Output(card_id(NAME, MATCH, "graph"), "figure"),
         Output(card_id(NAME, MATCH, "label"), "children"),
         Output(card_id(gt_timeseries.NAME, MATCH, "graph"), "figure", allow_duplicate=True),
+        Output(card_id(NAME, MATCH, "table"), "children"),
         Input(card_id(NAME, MATCH, "day"), "value"),
         Input(card_id(NAME, MATCH, "envelope"), "value"),
         Input(card_id(NAME, MATCH, "store"), "data"),

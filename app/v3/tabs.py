@@ -18,6 +18,12 @@ is shown as the placeholder card. T5-T9 add their modules to ``MODULES``:
     devices                              T7 (Recording devices)
     download                             T9 (below the tabs)
 
+Placement: the cards of a tab are full width, one below the other, in ``card_names`` order,
+except the groups of ``ROWS`` (by kind): consecutive cards placed side by side in one row on
+wide windows (``ROW_COL``: from xl, 1200 px), stacked below (PLAN_v3-trumpet.md T2: the
+profile and the trumpet). ``card_rows`` gives the rows; ``v3.layout.tab_content`` builds them.
+The card modules know nothing of their place, so they can go in any tab.
+
 Tab data: ``FETCHERS`` maps an installation kind to the fetcher of its tab (a name of
 ``v3.cards.data.FETCHERS``; ``DEVICES`` for the Recording devices tab); a tab without one gets
 no data request (``fetcher_of``). The tab's stores and the request are described in
@@ -36,6 +42,10 @@ CARDS = {"borehole": ["gt_timeseries", "gt_profile", "trumpet"]}
 OTHER_CARDS = ["generic_lines"]
 DEVICE_CARDS = ["devices"]
 STATION_CARDS = ["download"]
+# cards side by side on wide windows (consecutive names of CARDS[kind]); ROW_COL the columns'
+# widths (dbc.Col): each card full width (stacked) below xl, half of the row from xl on
+ROWS = {"borehole": [("gt_profile", "trumpet")]}
+ROW_COL = {"xs": 12, "xl": 6}
 
 MODULES: dict = {          # card name -> card module; names missing here are placeholders
     gt_timeseries.NAME: gt_timeseries,
@@ -65,6 +75,19 @@ def card_names(scope: str, kind: str | None = None) -> list:
     if scope == STATION:
         return list(STATION_CARDS)
     return list(CARDS.get(kind, OTHER_CARDS))
+
+
+def card_rows(scope: str, kind: str | None = None) -> list:
+    """The card names of a scope in rows: [[name], [name, name], ...]; a row of one card is
+    full width, a longer one a ``ROWS`` group (side by side on wide windows)."""
+    names = card_names(scope, kind)
+    groups = ROWS.get(kind, []) if scope not in (DEVICES, STATION) else []
+    out, i = [], 0
+    while i < len(names):
+        group = next((list(g) for g in groups if tuple(names[i:i + len(g)]) == tuple(g)), None)
+        out.append(group or [names[i]])
+        i += len(group) if group else 1
+    return out
 
 
 def all_card_modules() -> list:

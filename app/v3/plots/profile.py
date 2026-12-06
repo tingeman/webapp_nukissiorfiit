@@ -5,11 +5,19 @@ any day from the store (v2's assets/profile.js); nothing is computed here beyond
     store(selected, scope, revision=None, changes=None, source=None) -> dict
     spec(store_, revision)                                           -> dict (the figure template)
     has_profile(store_), last_day(store_), slider_marks(first, last), day_number(d)  (v2)
+
+The one v3 difference: the figure is ``PROFILE_HEIGHT`` (the near-square size, 600 px, next to
+the trumpet; PLAN_v3-trumpet.md T2) tall, not v2's ``figures.PROFILE_HEIGHT`` (460, unchanged
+on the v2 page).
 """
 from __future__ import annotations
 
 from v2 import figures
 from v2 import profile as v2_profile
+
+from . import SQUARE_HEIGHT
+
+PROFILE_HEIGHT = SQUARE_HEIGHT
 
 has_profile = v2_profile.has_profile
 last_day = v2_profile.last_day
@@ -18,8 +26,11 @@ day_number = v2_profile.day_number
 
 
 def spec(store_: dict, revision: str) -> dict:
-    """``figures.profile_spec``: the layout, traces and texts the browser draws with."""
-    return figures.profile_spec(store_, revision)
+    """``figures.profile_spec``: the layout, traces and texts the browser draws with, the
+    layout ``PROFILE_HEIGHT`` tall."""
+    out = figures.profile_spec(store_, revision)
+    out["layout"] = dict(out["layout"], height=PROFILE_HEIGHT)
+    return out
 
 
 def store(selected: list, scope, revision=None, changes=None, source=None) -> dict:

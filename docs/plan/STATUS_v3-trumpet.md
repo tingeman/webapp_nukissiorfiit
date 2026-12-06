@@ -3,15 +3,17 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-T2 (implementer). Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
+T3 (implementer). Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)
+- T2 2026-12-06: TSP year slider (incomplete years greyed), label with coverage, Means / Daily extremes switch, "Show values" folds (trumpet: TSP table; profile: day values plus annual min/max with the envelope; html tables built in the browser), profile and trumpet side by side from xl, plots 600 px tall, max 750 px wide (v2 profile stays 460); 446 unit tests
 
 ## Open questions
 
 ## Notes for the next session
 - T1 notes: the trumpet also loads after a failed tab load (it only needs a logger); a retry after an error comes on the next revisit, tab load or pick; each mast change makes one no-op loader call per borehole tab (no API request); the info line now says "daily, for the profile". Not checked in a browser yet (T4).
+- T2 notes: year and mode are kept in a view store outside the tab content (trumpet.view_id) and survive picks and revisits; a new load resets the year to the default and keeps the mode. One flaky run of `v2_page` warm-up (max_in_flight 2 != 1), passed on rerun: timing-dependent, not touched by this work. Not in a browser yet: slider marks style, single-year slider, sizes (T4).
 - Decisions of 2026-12-06: the trumpet requests its own data, as the last request of the tab; TSP slider with greyed
   incomplete years and the "incomplete: N % of the days" label; the grey year band in the time series; the
   Means / Daily extremes switch; profile and trumpet side by side when wide, stacked when narrow, plots near square

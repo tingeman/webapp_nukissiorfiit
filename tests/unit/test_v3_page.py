@@ -379,11 +379,11 @@ class TabsTest(V3PageCase):
         self.assertEqual(self.show(None, None, None), texts.TABS_EMPTY)
 
     def test_stores(self):
-        """one empty data store, key store and load store per tab, with the dict ids {"card": "tab-store" / "tab-key" / "tab-load", "scope": ...}; a borehole tab also the trumpet's three ("trumpet-store" / "trumpet-key" / "trumpet-load")"""
+        """one empty data store, key store and load store per tab, with the dict ids {"card": "tab-store" / "tab-key" / "tab-load", "scope": ...}; a borehole tab also the trumpet's four ("trumpet-store" / "trumpet-key" / "trumpet-load" / "trumpet-view")"""
         r = self.call([("tab-stores", "children"), ("tab-stores-rev", "data")], [("model", "data", self.model())])
         stores = r["tab-stores"]["children"]
         tab = (tabs.store_id, tabs.key_id, data.load_id)
-        bh = tab + (trumpet.store_id, trumpet.key_id, trumpet.load_id)
+        bh = tab + (trumpet.store_id, trumpet.key_id, trumpet.load_id, trumpet.view_id)
         self.assertEqual([s["props"]["id"] for s in stores],
                          [f(s) for s, fs in (("SIS2024-03", bh), ("SIS2026-02", bh), (MAST_M9, tab),
                                              (tabs.DEVICES, tab)) for f in fs])
@@ -430,6 +430,39 @@ class TabContentTest(V3PageCase):
         self.assertEqual({c["scope"] for c in self.cards_of(content)}, {"SIS2026-02"})
         self.set_tabs(model, ALL_M9)
         self.assertEqual(self.measurement_requests(), [])
+
+    def test_card_rows(self):
+        """a borehole tab: the time series card full width, then the profile and the trumpet in one row, side by side from xl (xs=12, xl=6), their tops aligned; the other tabs have no row"""
+        content = self.show("SIS2024-03", self.model(), ALL_M9)
+        tab = content["props"]["children"]
+        rows = [c for c in components(content) if c.get("type") == "Row" and "nuki-v3-card-row" in
+                (c["props"].get("className") or "")]
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertIn("align-items-start", row["props"]["className"])
+        cols = row["props"]["children"]
+        self.assertEqual([c["type"] for c in cols], ["Col", "Col"])
+        self.assertEqual([(c["props"].get("xs"), c["props"].get("xl")) for c in cols], [(12, 6), (12, 6)])
+        self.assertEqual([c["props"]["children"]["props"]["id"] for c in cols],
+                         [{"card": "gt_profile", "scope": "SIS2024-03"}, {"card": "trumpet", "scope": "SIS2024-03"}])
+        # the time series card: a direct child of the tab content, before the row
+        direct = [c["props"].get("id") for c in tab if isinstance(c, dict)]
+        self.assertIn({"card": "gt_timeseries", "scope": "SIS2024-03"}, direct)
+        self.assertLess(direct.index({"card": "gt_timeseries", "scope": "SIS2024-03"}), tab.index(row))
+        self.assertEqual(tabs.card_rows("X", "borehole"), [["gt_timeseries"], ["gt_profile", "trumpet"]])
+        self.assertEqual(tabs.card_rows("X", "mast"), [["generic_lines"]])
+        self.assertEqual(tabs.card_rows(tabs.DEVICES), [["devices"]])
+        for scope in (MAST_M9, tabs.DEVICES):
+            self.assertFalse([c for c in components(self.show(scope, self.model(), ALL_M9)) if c.get("type") == "Row"
+                              and "nuki-v3-card-row" in (c["props"].get("className") or "")], scope)
+
+    def test_card_rows_partial(self):
+        """card_rows: a ROWS group only where its cards follow each other in the tab's cards; any other card stays full width"""
+        with mock.patch.dict(tabs.CARDS, {"borehole": ["gt_profile", "gt_timeseries", "trumpet"]}):
+            self.assertEqual(tabs.card_rows("X", "borehole"), [["gt_profile"], ["gt_timeseries"], ["trumpet"]])
+        with mock.patch.dict(tabs.ROWS, {"mast": [("generic_lines", "gt_profile")]}), \
+                mock.patch.dict(tabs.CARDS, {"mast": ["generic_lines", "gt_profile", "trumpet"]}):
+            self.assertEqual(tabs.card_rows("X", "mast"), [["generic_lines", "gt_profile"], ["trumpet"]])
 
     def test_card_interface(self):
         """tabs: borehole -> gt_timeseries, gt_profile, trumpet; other kinds -> generic_lines; names without a module are placeholders"""

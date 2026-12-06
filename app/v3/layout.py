@@ -9,7 +9,7 @@ Component ids (string ids are the page's; the cards' ids are dicts, see v3/cards
     model            dcc.Store: the chosen mast's station model (api_client.station_model)
     tab-stores       holds three dcc.Stores per tab, ids tabs.store_id(scope),
                      tabs.key_id(scope) and cards.data.load_id(scope), plus the stores of
-                     cards with their own data (a borehole tab: the trumpet's three,
+                     cards with their own data (a borehole tab: the trumpet's four,
                      v3/cards/trumpet.py), made anew for each station model (the per-tab
                      data cache, v3/cards/data.py)
     tab-stores-rev   dcc.Store: set with tab-stores (the station), so the tab content is
@@ -21,7 +21,8 @@ Component ids (string ids are the page's; the cards' ids are dicts, see v3/cards
     tabs             dcc.Tabs: one tab per installation, then Recording devices (value: the
                      tab's scope, tabs.py); children only labels, the content is tab-content
     tabs-note        why some tabs are greyed out (a single logger is selected)
-    tab-content      the active tab's header and cards (built by a callback: lazy)
+    tab-content      the active tab's header and cards (built by a callback: lazy); cards
+                     full width, or side by side on wide windows (``tabs.card_rows``)
     station-cards    the station-level cards below the tabs (the download, T9)
 """
 from __future__ import annotations
@@ -84,10 +85,16 @@ def tab_header(tab):
     return html.Div(children)
 
 
+def card_row(cards: list):
+    """A row of cards side by side on wide windows (``tabs.ROW_COL``), stacked below; the cards'
+    tops aligned, their heights their own."""
+    return dbc.Row([dbc.Col(c, **tabs.ROW_COL) for c in cards], className="gx-3 align-items-start nuki-v3-card-row")
+
+
 def tab_content(model, scope, logger_value, status=None):
     """The content of one tab: header, ``status`` (the tab's data request and status, see
     v3/cards/data.py; left out when None or when the tab is disabled) and cards (none when the
-    tab is disabled)."""
+    tab is disabled), in the rows of ``tabs.card_rows``."""
     tab = tabs.tab_context(model, scope, logger_value)
     if tab.installation is None and scope != tabs.DEVICES:
         return texts.TABS_EMPTY
@@ -95,7 +102,9 @@ def tab_content(model, scope, logger_value, status=None):
     if not tab.disabled:
         if status is not None:
             children.append(status)
-        children += [tabs.card(name).layout(scope, tab) for name in tabs.card_names(scope, tab.kind)]
+        for row in tabs.card_rows(scope, tab.kind):
+            cards = [tabs.card(name).layout(scope, tab) for name in row]
+            children.append(cards[0] if len(cards) == 1 else card_row(cards))
     return html.Div(children, className="nuki-v3-tab")
 
 

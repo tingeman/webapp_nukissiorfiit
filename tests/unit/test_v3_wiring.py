@@ -156,7 +156,7 @@ class WiringTest(BoreholeCase):
             self.check_chunk(content, page | stores | content, scope)
 
     def test_trumpet_wiring(self):
-        """the trumpet's own stores: made with the tab stores, for the borehole tabs only; a change of a borehole's tab store runs the trumpet's gate and a change of its load store the trumpet's loader, with all their parts, whatever tab is shown; a change of its trumpet store runs the copy only while that borehole is shown; a new borehole content runs the revisit gate"""
+        """the trumpet's own stores: made with the tab stores, for the borehole tabs only; a change of a borehole's tab store runs the trumpet's gate and a change of its load store the trumpet's loader, with all their parts, whatever tab is shown; a change of its trumpet store runs the copy only while that borehole is shown; a new borehole content runs the revisit gate; the year, the mode and "drawn" run the drawing (with the view store), the view store runs nothing"""
         model = self.model()
         page = self.ids(json.loads(self.http.get(v3.URL_PREFIX + "_dash-layout").get_data(as_text=True)))
         r = self.post("make_stores", [("tab-stores", "children"), ("tab-stores-rev", "data")],
@@ -166,7 +166,7 @@ class WiringTest(BoreholeCase):
         boreholes = [it["scope"] for it in items if (it["installation"] or {}).get("kind") == "borehole"]
         self.assertEqual(boreholes, ["SIS2024-03", "SIS2026-02"])
         for it in items:
-            own = {_key(f(it["scope"])) for f in (trumpet.store_id, trumpet.key_id, trumpet.load_id)}
+            own = {_key(f(it["scope"])) for f in (trumpet.store_id, trumpet.key_id, trumpet.load_id, trumpet.view_id)}
             self.assertEqual(own & stores, own if it["scope"] in boreholes else set(), it["scope"])
 
         def trumpet_runs(comp, universe):
@@ -179,6 +179,8 @@ class WiringTest(BoreholeCase):
                     continue
                 if '"card":"trumpet-load"' in d["output"]:
                     name = "revisit" if '"card":"tab-request"' in ident else "gate"
+                elif '"card":"trumpet-view"' in d["output"]:
+                    name = "draw"
                 else:
                     name = "copy" if '"part":"year"' in d["output"] else "loader"
                 self.assertNotIn(name, out)
@@ -195,6 +197,11 @@ class WiringTest(BoreholeCase):
                                  {"copy": []} if on == scope else {}, (scope, on))
             universe = page | stores | shown[scope]
             self.assertEqual(trumpet_runs(data.request_id(scope), universe), {"revisit": []}, scope)
+            for part in ("year", "mode", "drawn"):
+                self.assertEqual(trumpet_runs({"card": "trumpet", "scope": scope, "part": part}, universe),
+                                 {"draw": []}, (scope, part))
+            for on, content in shown.items():
+                self.assertEqual(trumpet_runs(trumpet.view_id(scope), page | stores | content), {}, (scope, on))
         for scope in set(shown) - set(boreholes):
             universe = page | stores | shown[scope]
             self.assertEqual(trumpet_runs(data.store_id(scope), universe), {}, scope)

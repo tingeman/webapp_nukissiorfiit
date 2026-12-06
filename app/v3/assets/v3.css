@@ -1,6 +1,7 @@
 /* v3 page style (app/v3/), on top of the v2 page's Bootstrap and style.css (linked from
    /app/nuki/assets/, see v3/__init__.py), which load first. Only what v3 adds: the
-   installation tabs, the placeholder cards and the time series cards' header. Prefix nuki-v3-. */
+   installation tabs, the placeholder cards, the time series cards' header, the profile and
+   trumpet row and their "Show values" folds. Prefix nuki-v3-. */
 
 .nuki-v3-tabs { border-bottom: 1px solid var(--nuki-card-border, #b9c1ca); }
 .nuki-v3-tab-label {
@@ -34,3 +35,16 @@
 }
 .nuki-v3-compare-label { color: var(--nuki-muted, #6c757d); white-space: nowrap; }
 .nuki-v3-compare { flex: 1 1 auto; min-width: 0; }
+
+/* the profile and the trumpet (PLAN_v3-trumpet.md T2): their row (v3.layout.card_row), the
+   trumpet's year slider and its label, the "Show values" fold (v3/cards/values.py) */
+.nuki-v3-year-slider { padding: 0.25rem 0.5rem 0.75rem; }
+.nuki-v3-year-label { margin-top: 0.25rem; font-size: 0.9rem; min-height: 1.35rem; }
+.nuki-v3-fold { margin-top: 0.5rem; font-size: 0.85rem; }
+.nuki-v3-fold > summary { cursor: pointer; color: var(--nuki-accent, #1d4f91); }
+.nuki-v3-values { margin-top: 0.5rem; max-width: 750px; overflow-x: auto; }
+.nuki-v3-values-title { font-weight: 600; margin-bottom: 0.25rem; }
+.nuki-v3-values-table { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.nuki-v3-values-table th { font-weight: 600; color: var(--nuki-muted, #6c757d); white-space: nowrap; }
+.nuki-v3-values-table td, .nuki-v3-values-table th { text-align: right; }
+.nuki-v3-values-table td:first-child, .nuki-v3-values-table th:first-child { text-align: left; }
