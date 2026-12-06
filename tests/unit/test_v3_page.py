@@ -94,8 +94,21 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn('name="robots"', body)
 
+    def test_v2_banner(self):
+        """the v2 page has the same under-construction banner, above the intro, linking to the v3 layout"""
+        status, body = self.get("/app/nuki/_dash-layout")
+        self.assertEqual(status, 200, body[:300])
+        tree = json.loads(body)
+        by_id = {c["props"].get("id") if isinstance(c["props"].get("id"), str) else None: c
+                 for c in components(tree)}
+        self.assertIn(texts.BANNER, text_of(by_id["banner"]))
+        self.assertIn("Try the V3 layout.", text_of(by_id["banner"]))
+        self.assertEqual(by_id["banner-link"]["props"]["href"], "/app/nuki/v3/")
+        ids = ids_of(tree)
+        self.assertLess(ids.index("banner"), ids.index("mast"))
+
     def test_layout(self):
-        """the v3 layout has the banner (link to /app/nuki/), v2's controls, the tabs, the tab content and the download placeholder below"""
+        """the v3 layout has the banner (link to the V2 layout at /app/nuki/), v2's controls, the tabs, the tab content and the download placeholder below"""
         status, body = self.get("/app/nuki/v3/_dash-layout")
         self.assertEqual(status, 200, body[:300])
         tree = json.loads(body)
@@ -106,6 +119,7 @@ class RoutingTest(unittest.TestCase):
         by_id = {c["props"].get("id") if isinstance(c["props"].get("id"), str) else None: c
                  for c in components(tree)}
         self.assertIn(texts.BANNER, text_of(by_id["banner"]))
+        self.assertIn("Try the V2 layout.", text_of(by_id["banner"]))
         self.assertEqual(by_id["banner-link"]["props"]["href"], "/app/nuki/")
         self.assertEqual(by_id["tabs"]["type"], "Tabs")
         # the order: controls, then the tabs, then the station cards

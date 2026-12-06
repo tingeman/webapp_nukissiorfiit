@@ -11,6 +11,9 @@ SUBTITLE = "Nukissiorfiit monitoring stations · DTU Sustain"
 BADGE = "In development"
 INTRO = ("This page is under development. It shows the data of the Nukissiorfiit "
          "monitoring stations.")
+# the banner at the top of both pages (v2 and v3): BANNER, then a link to the other layout
+BANNER = "This page is under construction. It is incomplete and may change or break at any time."
+BANNER_LINK = "Try the V3 layout."
 V0P1_NOTE = ("Note: ground temperatures of Masts 6, 7 and 9 from September–October 2026 were "
              "logged with a program version (V0.1) that put some values in the wrong column. "
              "They were corrected before being stored;")

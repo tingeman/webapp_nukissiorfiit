@@ -12,7 +12,7 @@ Component ids (string ids are the page's; the cards' ids are dicts, see v3/cards
                      station model (the per-tab data cache, v3/cards/data.py)
     tab-stores-rev   dcc.Store: set with tab-stores (the station), so the tab content is
                      built after the new stores exist
-    banner           the "under construction" note, with a link to the current page
+    banner           the "under construction" note (v2's, shared), with a link to the v2 page
     masts-message    problem with the mast list, the mast's loggers or its station model
     mast, logger, period, resolution   the controls, v2's (v2.layout.controls); the
                      logger's default here is "All loggers" when the mast has 2 or more
@@ -34,8 +34,7 @@ from .cards import data
 
 
 def banner(current_url: str):
-    return dbc.Alert([texts.BANNER, " ", html.A(texts.BANNER_LINK, id="banner-link", href=current_url)],
-                     id="banner", color="warning", className="nuki-alert mb-3")
+    return v2_layout.banner(texts.BANNER_LINK, current_url)
 
 
 def tab_section():

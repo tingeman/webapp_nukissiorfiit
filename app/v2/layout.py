@@ -159,9 +159,17 @@ def cards():
     ], className="g-3 mb-3 align-items-start")
 
 
-def build(review_url=None):
+def banner(link_text: str, url: str):
+    """The under-construction banner at the top of the page, with a link to the other layout
+    (shared with the v3 page)."""
+    return dbc.Alert([texts.BANNER, " ", html.A(link_text, id="banner-link", href=url)],
+                     id="banner", color="warning", className="nuki-alert mb-3")
+
+
+def build(review_url=None, v3_url=None):
     """The page. ``review_url``: the static review page of the V0.1 corrections (note under
-    the intro, left out when None)."""
+    the intro, left out when None); ``v3_url``: the v3 page, linked from the banner (no banner
+    when None)."""
     return html.Div([
         dcc.Location(id="url", refresh=False),
         dcc.Store(id="masts"),
@@ -175,6 +183,7 @@ def build(review_url=None):
                       html.Span(texts.SUBTITLE, className="nuki-subtitle")]),
         ], fluid="xl"), className="nuki-header"),
         dbc.Container([
+            *([banner(texts.BANNER_LINK, v3_url)] if v3_url else []),
             html.P(texts.INTRO, className="nuki-intro"),
             *([html.P([texts.V0P1_NOTE, " ",
                        html.A(texts.V0P1_LINK, id="v0p1-review-link", href=review_url)],

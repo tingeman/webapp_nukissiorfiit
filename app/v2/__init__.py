@@ -31,6 +31,7 @@ URL_PREFIX = "/app/nuki/"
 OLD_PREFIX = "/app/nuki/v2/"      # served the page before the switch-over; redirects only
 ASSETS = Path(__file__).resolve().parent / "assets"
 REVIEW_URL = URL_PREFIX + "v0p1-review/"
+V3_URL = URL_PREFIX + "v3/"         # the v3 page (app/v3/), linked from the banner
 REVIEW_DIR = Path(__file__).resolve().parent / "v0p1_review"
 REVIEW_FILES = ("index.html", "data.json", "plotly.min.js")   # exactly what is served
 
@@ -102,6 +103,6 @@ def create_app(server, client: api_client.Client | None = None) -> Dash:
     )
     add_review_page(server)
     add_legacy_redirects(server)
-    dash_app.layout = layout.build(REVIEW_URL)
+    dash_app.layout = layout.build(REVIEW_URL, V3_URL)
     callbacks.register(dash_app, client)
     return dash_app

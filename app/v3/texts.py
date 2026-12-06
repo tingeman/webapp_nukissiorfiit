@@ -11,10 +11,9 @@ TITLE = _v2.TITLE
 PAGE_TITLE = "Nukissiorfiit masts (new layout, under construction)"
 SUBTITLE = _v2.SUBTITLE
 BADGE = "Under construction"
-# the banner at the top: BANNER, then a link (BANNER_LINK) to the current page
-BANNER = ("This page is under construction: a new layout with one tab per installation of "
-          "the station. It is incomplete and may change or break at any time.")
-BANNER_LINK = "Go to the current page."
+# the banner at the top: v2's BANNER (shared), then a link (BANNER_LINK) to the v2 page
+BANNER = _v2.BANNER
+BANNER_LINK = "Try the V2 layout."
 FOOTER = _v2.FOOTER
 
 # ---- messages -------------------------------------------------------------------------------
