@@ -1,6 +1,6 @@
 # Plan: v3 trumpet card as in the TSP app
 
-Status: **draft (2026-12-06)**. Roadmap: R16 (d), follow-up of R13. Branch: `agent-v3-trumpet` (from `agent-fixes`, which
+Status: **approved (2026-12-06)**. Roadmap: R16 (d), follow-up of R13. Branch: `agent-v3-trumpet` (from `agent-fixes`, which
 holds the banner change `85607f1`, so both ship together as 2026.6.1).
 
 ## Goal

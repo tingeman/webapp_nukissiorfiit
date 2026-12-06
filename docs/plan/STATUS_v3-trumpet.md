@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-Waiting for your approval of the plan. Then T1 (implementer).
+T1 (implementer). Approved 2026-12-06; T5 (release) only after you have tried it in dev.
 
 ## Done
 
