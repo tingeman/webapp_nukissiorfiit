@@ -4,27 +4,29 @@ any day from the store (v2's assets/profile.js, then ``v3.cards.gt_profile.DRAW_
 is computed here beyond v2.
 
     store(selected, scope, revision=None, changes=None, source=None, depth_max=None) -> dict
-    spec(store_, revision, depth_max=None)                           -> dict (the figure template)
-    depth_range(store_, depth_max=None), depth_label(depth), positive_y(figure)
+    spec(store_, revision, depth_max=None, style=PROFILE_STYLE)      -> dict (the figure template)
+    depth_range(store_, depth_max=None), depth_label(depth)
     has_profile(store_), last_day(store_), slider_marks(first, last), day_number(d)  (v2)
 
-The v3 differences (the v2 page's profile is unchanged): the figure is ``PROFILE_HEIGHT``
-(the near-square size, 600 px, next to the trumpet; PLAN_v3-trumpet.md T2) tall, not v2's
-``figures.PROFILE_HEIGHT`` (460), and aligned with the trumpet beside it (T6, see
-``v3.plots``): the margins ``SQUARE_MARGIN`` (v2: ``figures.PROFILE_MARGIN``, 10 px less on
-top) and the depth axis from ``DEPTH_PAD * depth`` down to 0, ``depth`` the deeper of the
-store's ``depth_max`` and the ``depth_max`` given (the installation's, from the station
-model), not v2's ``-1.08 * depth_max``.
+The v3 differences (the v2 page's profile is unchanged): size, margins and font sizes are
+``v3.plots.style.PROFILE_STYLE`` (PLAN_v3-trumpet.md T8: 450 px tall; ``PROFILE_HEIGHT`` is its
+height), not v2's ``figures.PROFILE_HEIGHT`` (460) and ``figures.PROFILE_MARGIN``; the style
+derives from ``style.SQUARE_BASE``, as the trumpet's, so the profile is aligned with the
+trumpet beside it (T6, see ``v3.plots``: same height and margins), and the depth axis runs
+from ``DEPTH_PAD * depth`` down to 0, ``depth`` the deeper of the store's ``depth_max`` and
+the ``depth_max`` given (the installation's, from the station model), not v2's
+``-1.08 * depth_max``. Its fonts are the v2 profile's (tick labels 13 px, axis titles 16,
+legend 12), set explicitly from the style.
 
 Depths are positive, as in the trumpet (T7): the depth axis is the trumpet's, reversed
 (``[DEPTH_PAD * depth, 0]``: 0 at the top, positive tick labels downwards), titled
 ``texts.PROFILE_YAXIS`` ("Depth [m]"; the temperature axis ``texts.PROFILE_XAXIS``,
-"Temperature [°C]"; v2: round brackets). v2's profile.js draws y as ``-depth`` (v2's
-negative-down axis); ``gt_profile.DRAW_JS`` negates the y values of its figure, so they are
-the store's positive ``depths`` (``positive_y`` is its Python reference). The hover text
-shows the store's ``labels`` (profile.js puts them in customdata): here ``depth_label`` of
-each depth, "0.10 m", not v2's series labels ("-0.10 m"). The store's other fields are
-v2's.
+"Temperature [°C]"; v2: round brackets). v2's profile.js draws y as
+``draw.depth_sign * depth`` (T8; without the field -1: v2's negative-down axis); the template
+here sets ``depth_sign`` to +1 (``DEPTH_SIGN``), so the y values are the store's positive
+``depths``. The hover text shows the store's ``labels`` (profile.js puts them in
+customdata): here ``depth_label`` of each depth, "0.10 m", not v2's series labels
+("-0.10 m"). The store's other fields are v2's.
 """
 from __future__ import annotations
 
@@ -32,9 +34,11 @@ from v2 import figures
 from v2 import profile as v2_profile
 
 from .. import texts
-from . import DEPTH_PAD, SQUARE_HEIGHT, SQUARE_MARGIN, common_depth
+from . import DEPTH_PAD, common_depth
+from .style import PROFILE_STYLE, PlotStyle
 
-PROFILE_HEIGHT = SQUARE_HEIGHT
+PROFILE_HEIGHT = PROFILE_STYLE.height
+DEPTH_SIGN = 1              # draw.depth_sign: profile.js draws y = DEPTH_SIGN * depth (v2: -1)
 
 has_profile = v2_profile.has_profile
 last_day = v2_profile.last_day
@@ -55,24 +59,20 @@ def depth_label(depth: float) -> str:
     return texts.PROFILE_DEPTH_LABEL.format(depth=abs(float(depth)))     # abs: no "-0.00 m"
 
 
-def positive_y(figure: dict) -> dict:
-    """The figure v2's profile.js draws (y: ``-depth``) with each trace's y negated: the
-    positive depths of the v3 axis. ``gt_profile.DRAW_JS``'s Python reference."""
-    data = [dict(t, y=[None if v is None else -v for v in t.get("y") or []]) for t in figure.get("data") or []]
-    return dict(figure, data=data)
-
-
-def spec(store_: dict, revision: str, depth_max: float | None = None) -> dict:
-    """``figures.profile_spec``: the layout, traces and texts the browser draws with, the
-    layout ``PROFILE_HEIGHT`` tall, with the margins ``SQUARE_MARGIN``, the axis titles
+def spec(store_: dict, revision: str, depth_max: float | None = None,
+         style: PlotStyle = PROFILE_STYLE) -> dict:
+    """``figures.profile_spec``: the layout, traces and texts the browser draws with, plus
+    ``"depth_sign"`` ``DEPTH_SIGN`` (profile.js draws positive depths); the layout's height,
+    margins and fonts from ``style`` (default ``PROFILE_STYLE``; T8), the axis titles
     ``texts.PROFILE_XAXIS`` and ``texts.PROFILE_YAXIS`` and the (reversed, positive) depth
     range ``depth_range(store_, depth_max)``."""
     out = figures.profile_spec(store_, revision)
     layout = out["layout"]
-    xaxis = dict(layout["xaxis"], title=dict(layout["xaxis"]["title"], text=texts.PROFILE_XAXIS))
-    yaxis = dict(layout["yaxis"], title=dict(layout["yaxis"]["title"], text=texts.PROFILE_YAXIS),
-                 range=depth_range(store_, depth_max))
-    out["layout"] = dict(layout, height=PROFILE_HEIGHT, margin=dict(SQUARE_MARGIN), xaxis=xaxis, yaxis=yaxis)
+    xaxis = dict(layout["xaxis"], **style.axis_fonts(texts.PROFILE_XAXIS))
+    yaxis = dict(layout["yaxis"], **style.axis_fonts(texts.PROFILE_YAXIS), range=depth_range(store_, depth_max))
+    legend = dict(layout["legend"], **style.legend_fonts())
+    out["layout"] = dict(layout, **style.layout(), xaxis=xaxis, yaxis=yaxis, legend=legend)
+    out["depth_sign"] = DEPTH_SIGN
     return out
 
 

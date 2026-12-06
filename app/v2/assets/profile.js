@@ -13,7 +13,10 @@
    layout, the trace styles, which traces each envelope choice shows, the day marker and the
    label templates, and in store.source the mast and logger the profile is from (it starts
    the label). This function only picks the day's values. Returns [profile figure,
-   label, Patch of the data figure's shapes (the day marker, plus the logger change lines)]. */
+   label, Patch of the data figure's shapes (the day marker, plus the logger change lines)].
+   The depth axis: y is store.draw.depth_sign times the depth (m, positive down); without
+   that field -1, v2's negative-down axis (the v3 page's template sets +1, positive depths
+   on a reversed axis; docs/plan/PLAN_v3-trumpet.md T8). */
 window.dccFunctions = window.dccFunctions || {};
 window.dccFunctions.nukiDay = function (value) {
   if (value === null || value === undefined || isNaN(value)) { return ""; }
@@ -38,7 +41,8 @@ window.dash_clientside.nuki = Object.assign(window.dash_clientside.nuki || {}, {
     for (var r = 0; r < store.keys.length; r++) { rows.push(r); }
     var has = function (name) { return rows.filter(function (r) { return store[name][r][i] !== null; }); };
     var at = function (name, rs) { return rs.map(function (r) { return store[name][r][i]; }); };
-    var depth = function (rs) { return rs.map(function (r) { return -store.depths[r]; }); };
+    var sign = (draw.depth_sign === undefined || draw.depth_sign === null) ? -1 : draw.depth_sign;
+    var depth = function (rs) { return rs.map(function (r) { return sign * store.depths[r]; }); };
     var dayRows = has("mean"), envRows = has("amax");
     var kinds = draw.envelopes[envelope] || draw.envelopes.day;
     var data = [];

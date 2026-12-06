@@ -6,16 +6,25 @@ the texts changed (texts: the TR_ block below, as webapp_grl_tsp/app/texts.py). 
 copies in step. The computation is ``v2.trumpet`` (itself a port of webapp_grl_tsp/app/
 trumpet.py, f71f219, the version that webapp_grl_tsp's figures.py uses at 8fd8a78).
 
-    trumpet_figure(t, station, x_range, depth_max) -> go.Figure of one ``trumpet.trumpet()`` dict
+    trumpet_figure(t, station, x_range, depth_max, style=TRUMPET_STYLE) -> go.Figure of one
+                                                   ``trumpet.trumpet()`` dict
     year_band(year)                                -> (shape, annotation) of a hydrological year
     coverage_text(t), legend_title(t, station)     -> the legend's texts
     daily_data(selected)                           -> v2.trumpet.DailyData of Selected DailySeries
     trumpets(selected) / trumpets_from_payloads(payloads) -> v2.trumpet.all_trumpets() structure
 
-The v3 profile is aligned with ``trumpet_figure`` (PLAN_v3-trumpet.md T6): its margins
-(``v3.plots.SQUARE_MARGIN``) and depth padding (``v3.plots.DEPTH_PAD``) equal this figure's
-``margin`` and ``* 1.05``; change them together (the tests check). The v3 trumpet card passes
-the common depth (``v3.plots.common_depth``) as ``depth_max``.
+Size, margins and font sizes (PLAN_v3-trumpet.md T8): ``trumpet_figure``'s height, ``margin``,
+tick label, axis title, legend and legend title font sizes come from its ``style`` argument,
+``v3.plots.style.TRUMPET_STYLE`` by default (``TR_HEIGHT`` is its height), not from the
+constants of the webapp_grl_tsp copy (600 px, ``margin=dict(l=70, r=20, t=70, b=20)``, layout
+font 13, legend and legend title 13: ``TRUMPET_STYLE``'s fonts and margin, at 450 px since
+T8); the rest of the figure is the port's.
+
+The v3 profile is aligned with ``trumpet_figure`` (PLAN_v3-trumpet.md T6): its style
+(``style.PROFILE_STYLE``) has the same height and margins (both derive from
+``style.SQUARE_BASE``), and its depth padding (``v3.plots.DEPTH_PAD``) equals this figure's
+``* 1.05``; change them together (the tests check). The v3 trumpet card passes the common
+depth (``v3.plots.common_depth``) as ``depth_max``.
 
 v3 only (PLAN_v3-trumpet.md T3): ``time_band(year, lo, hi, y0)``, the band of ``year_band``
 as the borehole time series card draws it (v3/cards/gt_timeseries.py, ``marks``): named
@@ -39,6 +48,8 @@ import numpy as np
 import plotly.graph_objects as go
 
 from v2 import trumpet as v2_trumpet
+
+from .style import TRUMPET_STYLE, PlotStyle
 
 # ---- user-visible texts (as webapp_grl_tsp/app/texts.py; move to v3.texts when it exists) ------
 TR_XAXIS = "Temperature [°C]"
@@ -74,7 +85,7 @@ ACTIVE_LAYER = "#FFE4E4"
 PERMAFROST = "#99CCFF"
 GRID = "#9e9e9e"
 
-TR_HEIGHT = 600
+TR_HEIGHT = TRUMPET_STYLE.height        # webapp_grl_tsp: 600 (T8: from the style)
 
 
 def _base_layout(height: int) -> dict:
@@ -182,12 +193,12 @@ def legend_title(t: dict, station: str) -> str:
 
 
 def trumpet_figure(t: dict | None, station: str, x_range: list | None,
-                   depth_max: float | None) -> go.Figure:
+                   depth_max: float | None, style: PlotStyle = TRUMPET_STYLE) -> go.Figure:
     """The trumpet curve of one year (a trumpet.trumpet() dict), pypf style. The axes come
     from the whole loaded record (x_range of the mode, depth_max), so they do not change
-    while sliding through the years."""
+    while sliding through the years. Height, margins and font sizes: ``style`` (v3, T8)."""
     if t is None:
-        return empty_figure(TR_EMPTY, TR_HEIGHT)
+        return empty_figure(TR_EMPTY, style.height)
     x_lo, x_hi = x_range or [-30, 20]
     y_max = (depth_max or 1.0) * 1.05
     fig = go.Figure()
@@ -224,14 +235,14 @@ def trumpet_figure(t: dict | None, station: str, x_range: list | None,
     axis = dict(showgrid=True, gridcolor=GRID, gridwidth=1, zeroline=False, showline=True,
                 linecolor="black", mirror=True, ticks="outside", tickcolor="black")
     fig.update_layout(
-        **_base_layout(TR_HEIGHT),
-        margin=dict(l=70, r=20, t=70, b=20),
-        xaxis=dict(axis, title=dict(text=TR_XAXIS), side="top", range=[x_lo, x_hi]),
-        yaxis=dict(axis, title=dict(text=TR_YAXIS), range=[y_max, 0]),
+        **_base_layout(style.height),
+        margin=style.margin.as_dict(),
+        xaxis=dict(axis, **style.axis_fonts(TR_XAXIS), side="top", range=[x_lo, x_hi]),
+        yaxis=dict(axis, **style.axis_fonts(TR_YAXIS), range=[y_max, 0]),
         legend=dict(x=0.015, y=0.015, xanchor="left", yanchor="bottom",
                     bgcolor="rgba(255,255,255,0.8)", bordercolor="#c8c8c8", borderwidth=1,
-                    title=dict(text=legend_title(t, station), font=dict(size=13)),
-                    font=dict(size=13), itemclick=False, itemdoubleclick=False),
+                    **style.legend_fonts(legend_title(t, station)),
+                    itemclick=False, itemdoubleclick=False),
         shapes=shapes,
         annotations=annotations,
         hovermode="closest",

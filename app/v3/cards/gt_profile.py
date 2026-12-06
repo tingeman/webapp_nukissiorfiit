@@ -22,9 +22,9 @@ overwrite each other. ``MARKER_FN`` is the marker as profile.js places it (the s
 ``MARKER_NAME``; ``day_marker`` is its Python reference.
 
 Positive depths (PLAN_v3-trumpet.md T7), as the trumpet shows them: the drawing template has
-a reversed depth axis from ``DEPTH_PAD * depth`` down to 0 and the titles "Temperature [°C]",
-"Depth [m]" (``v3.plots.profile.spec``); ``DRAW_JS`` negates the y values of profile.js's
-figure (``POSITIVE_Y_FN``; v2's profile.js draws ``-depth``, v2's axis, and stays unchanged),
+a reversed depth axis from ``DEPTH_PAD * depth`` down to 0, the titles "Temperature [°C]",
+"Depth [m]" and ``depth_sign`` +1 (``v3.plots.profile.spec``), so v2's profile.js draws the
+positive depths (T8: its y is ``draw.depth_sign * depth``, -1 without the field, v2's axis),
 the hover text shows the store's ``labels``, the positive depths ("0.10 m",
 ``v3.plots.profile.depth_label``), and "Show values" the store's positive ``depths``.
 
@@ -32,17 +32,17 @@ The copy runs once per load (``data.copy_js(..., once=...)``: the tab store's "r
 kept in the card's "drawn" store), so a comparison pick, which patches the tab store, does
 not move the slider back to the last day.
 
-Size (PLAN_v3-trumpet.md T2): the plot is ``v3.plots.profile.PROFILE_HEIGHT`` (600 px) tall
-and at most ``v3.plots.SQUARE_MAX_WIDTH`` wide (``square_style``), left-aligned; the tab
-places this card next to the trumpet on wide windows (``v3.tabs.ROWS``).
+Size (PLAN_v3-trumpet.md T2, T8): ``v3.plots.style.PROFILE_STYLE``: the plot is 450 px tall
+and at most 562 px wide (``PlotStyle.graph_style``), left-aligned; the tab places this card
+next to the trumpet on wide windows (``v3.tabs.ROWS``).
 
 Order and alignment (T6): title, the slider row (the day slider between the day steps, below),
 the plot, the info line ("label", v2's text: the day, the source, the annual window), the
 button row (the envelope choice), "Show values". The slider row has the trumpet's slider row's
 height (``.nuki-v3-slider-row``, v3.css) and the figure the trumpet's height, margins and depth
-extent (``v3.plots``: the depth axis reaches the request's ``depth_max``, the installation's
-depth from the station model, ``data.installation_depth``), so the plots' axes boxes and the
-depths line up side by side.
+extent (``v3.plots``: both styles derive from ``style.SQUARE_BASE``; the depth axis reaches
+the request's ``depth_max``, the installation's depth from the station model,
+``data.installation_depth``), so the plots' axes boxes and the depths line up side by side.
 
 Day steps (T6): buttons "−30 d", "‹" left of the slider and "›", "+30 d" right of it
 (``texts.PROFILE_STEPS``, titles as tooltips) move the slider's value by ``STEPS`` days,
@@ -76,7 +76,8 @@ from v2 import profile as v2_profile
 from v2 import texts as v2_texts
 
 from .. import texts
-from ..plots import profile, square_style
+from ..plots import profile
+from ..plots.style import PROFILE_STYLE
 from . import TabContext, card_id, data, values
 
 NAME = "gt_profile"
@@ -113,8 +114,8 @@ def layout(scope: str, tab: TabContext | None = None):
             ], className="nuki-v3-slider-row"),
             # explicit height: created inside the hidden body (see v2.layout.profile_section)
             dcc.Graph(id=card_id(NAME, scope, "graph"), config=v2_layout.CONFIG,
-                      style=square_style(profile.PROFILE_HEIGHT),
-                      figure=figures.empty_figure("", profile.PROFILE_HEIGHT)),
+                      style=PROFILE_STYLE.graph_style(),
+                      figure=figures.empty_figure("", PROFILE_STYLE.height)),
             html.Div(id=card_id(NAME, scope, "label"), className="nuki-info nuki-v3-plot-info"),
             html.Div([dbc.Label(v2_texts.PROFILE_ENVELOPE, className="nuki-label"),
                       html.Div(envelope, title=v2_texts.ENVELOPE_HELP)], className="nuki-v3-button-row"),
@@ -215,23 +216,14 @@ VALUES_FN = """function profileValues(dayValue, envelope, store) {
 }""" % {"title": json.dumps(texts.PROFILE_TABLE_TITLE), "head": json.dumps(TABLE_HEAD),
         "head_annual": json.dumps(TABLE_HEAD_ANNUAL), "empty": json.dumps(texts.PROFILE_TABLE_EMPTY)}
 
-# profile.js draws y as -depth (v2's axis); v3's depth axis is positive, reversed (T7)
-POSITIVE_Y_FN = """function positiveY(fig) {
-  if (!fig || !fig.data) { return fig; }
-  return Object.assign({}, fig, {data: fig.data.map(function (t) {
-    return Object.assign({}, t, {y: (t.y || []).map(function (v) { return v === null ? null : -v; })});
-  })});
-}"""
-
 DRAW_JS = ("function (day, envelope, store) {\n"
            "  var dc = window.dash_clientside;\n"
            "  if (!store || !dc.nuki || !dc.nuki.profile) {\n"
            "    return [dc.no_update, dc.no_update, dc.no_update];\n"
            "  }\n"
            "  var out = dc.nuki.profile(day, envelope, store);     // [figure, label, (unused) shapes]\n"
-           "  var fig = (" + POSITIVE_Y_FN + ")(out[0]);\n"
            "  var table = (" + VALUES_FN + ")(day, envelope, store);\n"
-           "  return [fig, out[1], table === null ? dc.no_update : table];\n"
+           "  return [out[0], out[1], table === null ? dc.no_update : table];\n"
            "}").replace("valuesTable(", "(" + values.TABLE_FN + ")(")
 
 

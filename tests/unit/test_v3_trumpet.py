@@ -498,8 +498,8 @@ class ControlsTest(TrumpetCase):
         self.assertLess(len(json.dumps(part)), 40_000)
 
     def test_layout(self):
-        """the card: TSP's slider (step None: only the years; no track; mouseup), the label under it, the Means / Daily extremes switch (means), the plot 600 px tall and at most 750 px wide, the "Show values" fold (closed) under it"""
-        from v3.plots import SQUARE_HEIGHT, SQUARE_MAX_WIDTH
+        """the card: TSP's slider (step None: only the years; no track; mouseup), the label under it, the Means / Daily extremes switch (means), the plot TRUMPET_STYLE's size (T8: 450 px tall and at most 562 px wide, height/width 0.8), the "Show values" fold (closed) under it"""
+        from v3.plots.style import TRUMPET_STYLE
         card = trumpet.layout(BH).to_plotly_json()
         by_id = {json.dumps(c["props"]["id"], sort_keys=True): c for c in components(json.loads(
             json.dumps(card, default=lambda o: o.to_plotly_json()))) if c["props"].get("id") is not None}
@@ -512,10 +512,12 @@ class ControlsTest(TrumpetCase):
         self.assertEqual(mode["value"], "means")
         self.assertEqual(mode["options"], [{"label": "Daily means", "value": "means"},
                                            {"label": "Daily extremes", "value": "extremes"}])
-        self.assertEqual(part("graph")["props"]["style"], {"height": "600px", "maxWidth": "750px"})
-        self.assertEqual((SQUARE_HEIGHT, SQUARE_MAX_WIDTH), (600, 750))
-        self.assertLessEqual(SQUARE_HEIGHT / SQUARE_MAX_WIDTH, 1.2)
-        self.assertGreaterEqual(SQUARE_HEIGHT / SQUARE_MAX_WIDTH, 0.8)
+        self.assertEqual(part("graph")["props"]["style"], {"height": "450px", "maxWidth": "562px"})
+        self.assertEqual(part("graph")["props"]["style"], TRUMPET_STYLE.graph_style())
+        self.assertEqual(part("graph")["props"]["figure"]["layout"]["height"], TRUMPET_STYLE.height)
+        self.assertEqual((TRUMPET_STYLE.height, TRUMPET_STYLE.max_width), (450, 562))
+        self.assertLessEqual(TRUMPET_STYLE.height / TRUMPET_STYLE.max_width, 1.2)
+        self.assertGreaterEqual(TRUMPET_STYLE.height / TRUMPET_STYLE.max_width, 0.8)
         self.assertIn(json.dumps({"card": "trumpet", "part": "label", "scope": BH}, sort_keys=True), by_id)
         folds = [c for c in components(json.loads(json.dumps(card, default=lambda o: o.to_plotly_json())))
                  if c["type"] == "Details"]
@@ -537,14 +539,17 @@ class ControlsTest(TrumpetCase):
         self.assertEqual(kids[4]["type"], "Details")
 
     def test_aligned_with_profile(self):
-        """T6: the trumpet figure has the profile's height and margins (v3.plots.SQUARE_MARGIN) and its depth axis reaches the deeper of the record's depths and the load request's depth_max (the installation's, from the station model), padded by DEPTH_PAD; the gate puts the installation's label and depth into the load request"""
-        from v3.plots import DEPTH_PAD, SQUARE_HEIGHT, SQUARE_MARGIN
+        """T6: the trumpet figure has the profile's height and margins (T8: TRUMPET_STYLE's, = PROFILE_STYLE's) and its depth axis reaches the deeper of the record's depths and the load request's depth_max (the installation's, from the station model), padded by DEPTH_PAD; the gate puts the installation's label and depth into the load request"""
+        from v3.plots import DEPTH_PAD
+        from v3.plots.style import PROFILE_STYLE, TRUMPET_STYLE
         days = np.arange(np.datetime64("2023-08-01"), np.datetime64("2024-10-01"))
         sel = synthetic(days)
         own = trumpet.trumpet_part(sel, "B1")["figures"]["means"]["2023"]["layout"]
         self.assertEqual(list(own["yaxis"]["range"]), [2.0 * DEPTH_PAD, 0])
-        self.assertEqual(dict(own["margin"]), SQUARE_MARGIN)
-        self.assertEqual(own["height"], SQUARE_HEIGHT)
+        self.assertEqual(dict(own["margin"]), TRUMPET_STYLE.margin.as_dict())
+        self.assertEqual(dict(own["margin"]), PROFILE_STYLE.margin.as_dict())
+        self.assertEqual(own["height"], TRUMPET_STYLE.height)
+        self.assertEqual(own["height"], PROFILE_STYLE.height)
         deep = trumpet.trumpet_part(sel, "B1", depth_max=10.0)["figures"]["extremes"]["2023"]["layout"]
         self.assertEqual(list(deep["yaxis"]["range"]), [10.0 * DEPTH_PAD, 0])
         shallow = trumpet.trumpet_part(sel, "B1", depth_max=1.0)["figures"]["means"]["2024"]["layout"]

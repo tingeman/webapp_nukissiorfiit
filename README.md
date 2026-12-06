@@ -148,8 +148,8 @@ Served at `/app/nuki/v3/`. It is not linked from the main page, which stays unch
   other series of the station.
 - **Station download** below the tabs.
 
-Code: `app/v3/` (`plots/`: pure figure builders; `cards/`: card components, interface in
-`app/v3/cards/__init__.py`). It reuses the v2 modules by import; data access stays in
+Code: `app/v3/` (`plots/`: pure figure builders, with the plot sizes and font sizes in
+`plots/style.py`; `cards/`: card components, interface in `app/v3/cards/__init__.py`). It reuses the v2 modules by import; data access stays in
 `app/v2/api_client.py`. Plan: `docs/archive/PLAN_v3-layout_COMPLETE.md`.
 
 ## Third-party files

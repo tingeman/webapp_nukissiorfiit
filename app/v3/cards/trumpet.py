@@ -133,17 +133,18 @@ one; then ``record_text``: "daily data <first> to <last>", the record's days wit
 The table (``year_table``): depth, max, min, mean, valid days of the year and mode, titled
 with the period and the mode, in the "Show values" fold (closed).
 
-Size: the plot ``tr.TR_HEIGHT`` (600 px) tall and at most ``v3.plots.SQUARE_MAX_WIDTH`` wide
-(``square_style``), left-aligned; the tab places this card next to the profile on wide
-windows (``v3.tabs.ROWS``).
+Size (PLAN_v3-trumpet.md T8): ``v3.plots.style.TRUMPET_STYLE``: the plot 450 px tall and at
+most 562 px wide (``PlotStyle.graph_style``), left-aligned; the tab places this card next to
+the profile on wide windows (``v3.tabs.ROWS``).
 
 Order and alignment (T6): title, the slider row, the plot, the info line, the button row (the
 Means / Daily extremes switch), "Show values", as the profile card. The slider row has the
 profile's slider row's height (``.nuki-v3-slider-row``, v3.css) and the figure the profile's
-height and margins (``v3.plots.SQUARE_MARGIN``); its depth axis reaches the deeper of the
-record's depths and the load request's ``depth_max`` (the installation's depth from the
-station model, ``data.installation_depth``, which the gates put in with ``DEPTH_FN``, its
-browser twin), as the profile's, so a depth sits at the same height in both plots.
+height and margins (both styles derive from ``v3.plots.style.SQUARE_BASE``); its depth axis
+reaches the deeper of the record's depths and the load request's ``depth_max`` (the
+installation's depth from the station model, ``data.installation_depth``, which the gates put
+in with ``DEPTH_FN``, its browser twin), as the profile's, so a depth sits at the same height
+in both plots.
 
 The part (``trumpet_part``): {"note"} without data, else {"years", "default" (``all_trumpets``'
 default_year: the latest year complete in "means" mode, else the latest), "min", "max",
@@ -182,8 +183,9 @@ from v2 import texts as v2_texts
 from v2 import trumpet as v2_trumpet
 
 from .. import texts
-from ..plots import common_depth, square_style
+from ..plots import common_depth
 from ..plots import trumpet as tr
+from ..plots.style import TRUMPET_STYLE
 from . import TabContext, card_id, data, values
 
 logger = logging.getLogger("nuki.v3")
@@ -245,7 +247,7 @@ def layout(scope: str, tab: TabContext | None = None):
             ], className="nuki-v3-slider-row"),
             # explicit height: created inside the hidden body
             dcc.Graph(id=card_id(NAME, scope, "graph"), config=v2_layout.CONFIG,
-                      style=square_style(tr.TR_HEIGHT), figure=tr.empty_figure("")),
+                      style=TRUMPET_STYLE.graph_style(), figure=tr.empty_figure("", TRUMPET_STYLE.height)),
             html.Div(id=card_id(NAME, scope, "label"), className="nuki-info nuki-v3-plot-info"),
             html.Div([dbc.Label(texts.TRUMPET_MODE, className="nuki-label"),
                       html.Div(mode, title=texts.TRUMPET_MODE_HELP)], className="nuki-v3-button-row"),
