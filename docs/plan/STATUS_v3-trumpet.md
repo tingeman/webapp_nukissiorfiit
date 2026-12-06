@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-T4: you try it in dev (the review fixes are in, `ccad767`); then the orchestrator finishes the docs. Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
+T6 (implementer): layout fixes from your dev check (2026-12-06); then your second look in dev, docs, T5. Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)

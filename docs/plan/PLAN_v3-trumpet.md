@@ -85,6 +85,13 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
   roadmap R16 (d) done.
 - Agent: orchestrator.
 
+### T6. Layout fixes after the dev check (2026-12-06)
+- Your feedback: the plot areas of the profile and the trumpet must line up (now only cards, sliders and button rows do); the profile gets day step buttons; the info texts and the button rows go below the plots so the plots sit as high as possible; the sliders stay on top.
+- Card order (both): title, slider (profile: flanked by step buttons "−30 d", "‹", "›", "+30 d"), plot, info line, button row (envelope / Means-Extremes), "Show values" fold.
+- Alignment: the block above the plots has the same height in both cards; both plots use the same margins (top, bottom) and the same depth range (the deeper of the two, same padding), so the plot boxes and the depths line up side by side.
+- Info lines: the profile keeps its text ("Daily mean of …"); the trumpet gets one too ("Hydrological year 2023–2024 (1 August to 31 July), daily means" or "daily extremes", plus "· incomplete: N % of the days"), replacing the label under its slider.
+- Agent: implementer. Validation: unit tests, full suite, headless Edge (stub API) screenshots at 1500 and 1000 px.
+
 ### T5. Release 2026.6.1 (banner and trumpet)
 - Fast-forward `develop/main`, full suite, tag `2026.6.1`, `build_image.sh`, publish if the share is reachable, pin in
   dtu_sus_web_server `releases.yml` (replacing the unpublished 2026.6), update `USER_STEPS_release-2026-6.md` to 2026.6.1.
