@@ -534,10 +534,102 @@ class CardsTest(BoreholeCase):
         self.assertIn('kinds.indexOf("annual-max") >= 0', js)       # as profile.js decides
         deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
         draw = [d for d in deps if d.get("clientside_function") and '"part":"day"' in " ".join(i["id"] for i in d["inputs"])
-                and d["output"].startswith('..{"card":"gt_profile"')]
+                and d["output"].startswith('..{"card":"gt_profile","part":"graph"')]
         self.assertEqual(len(draw), 1)
         self.assertTrue(draw[0]["output"].startswith('..{"card":"gt_profile","part":"graph","scope":["MATCH"]}.figure'))
         self.assertTrue(draw[0]["output"].endswith('...{"card":"gt_profile","part":"table","scope":["MATCH"]}.children..'))
+
+    def test_profile_layout_t6(self):
+        """T6: the profile card's order: title, the slider row (on top: the day slider between the day steps "−30 d", "‹" and "›", "+30 d", with their tooltips), the plot, the info line (v2's label), the button row (the envelope choice), the fold"""
+        card = json.loads(json.dumps(gt_profile.layout("SIS2024-03").to_plotly_json(), default=lambda o: o.to_plotly_json()))
+        body = card["props"]["children"]["props"]["children"][-1]
+        self.assertEqual(body["props"]["id"]["part"], "body")
+        kids = body["props"]["children"]
+        self.assertEqual(kids[0]["props"]["className"], "nuki-v3-slider-row")
+        steps_row = kids[0]["props"]["children"][1]["props"]
+        self.assertEqual(steps_row["className"], "nuki-v3-day-steps")
+        parts = [c["props"]["id"]["part"] if "id" in c["props"] else c["props"]["children"]["props"]["id"]["part"]
+                 for c in steps_row["children"]]
+        self.assertEqual(parts, ["back30", "back1", "day", "fwd1", "fwd30"])
+        buttons = [c["props"] for c in steps_row["children"] if c["type"] == "Button"]
+        self.assertEqual([(b["children"], b["title"]) for b in buttons],
+                         [("\u221230\u00a0d", "30 days back"), ("\u2039", "1 day back"),
+                          ("\u203a", "1 day forward"), ("+30\u00a0d", "30 days forward")])
+        self.assertTrue(all("btn-outline-primary" in b["className"] and "btn-sm" in b["className"] for b in buttons))
+        slider = steps_row["children"][2]["props"]["children"]["props"]
+        self.assertEqual(slider["tooltip"], {"placement": "bottom", "always_visible": True, "transform": "nukiDay"})
+        self.assertEqual(kids[1]["props"]["id"]["part"], "graph")
+        self.assertEqual((kids[2]["props"]["id"]["part"], kids[2]["props"]["className"]),
+                         ("label", "nuki-info nuki-v3-plot-info"))
+        self.assertEqual(kids[3]["props"]["className"], "nuki-v3-button-row")
+        self.assertEqual(kids[3]["props"]["children"][1]["props"]["children"]["props"]["id"]["part"], "envelope")
+        self.assertEqual(kids[4]["type"], "Details")
+
+    def test_profile_steps(self):
+        """T6: the day steps (step_day, STEP_FN's Python reference): ±1 and ±30 days from the slider's day (None: the last), clamped to the slider's range, none without a range; step_disabled: the back steps off at the first day, the forward ones at the last; both clientside callbacks registered (the step: Inputs the four buttons' n_clicks, Output the slider's value as a duplicate output; the disabled state: Inputs the slider's value, min and max)"""
+        self.assertEqual(gt_profile.STEPS, {"back30": -30, "back1": -1, "fwd1": 1, "fwd30": 30})
+        self.assertEqual(gt_profile.step_day(120, -1, 100, 160), 119)
+        self.assertEqual(gt_profile.step_day(120, 30, 100, 160), 150)
+        self.assertEqual(gt_profile.step_day(140, 30, 100, 160), 160)          # clamped
+        self.assertEqual(gt_profile.step_day(110, -30, 100, 160), 100)
+        self.assertEqual(gt_profile.step_day(None, -1, 100, 160), 159)         # None: the last day
+        self.assertIsNone(gt_profile.step_day(120, 1, None, 160))
+        self.assertEqual(gt_profile.step_disabled(100, 100, 160), [True, True, False, False])
+        self.assertEqual(gt_profile.step_disabled(None, 100, 160), [False, False, True, True])
+        self.assertEqual(gt_profile.step_disabled(130, 100, 160), [False, False, False, False])
+        self.assertEqual(gt_profile.step_disabled(100, 100, 100), [True, True, True, True])
+        self.assertEqual(gt_profile.step_disabled(1, None, None), [True, True, True, True])
+        self.assertIn(gt_profile.STEP_FN, gt_profile.STEP_JS)
+        self.assertIn(gt_profile.DISABLED_FN, gt_profile.DISABLED_JS)
+        self.assertIn(json.dumps(gt_profile.STEPS), gt_profile.STEP_JS)
+        deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
+        cid = lambda part: json.dumps({"card": "gt_profile", "part": part, "scope": ["MATCH"]}, separators=(",", ":"))  # noqa: E731
+        step = [d for d in deps if d.get("clientside_function") and any(i["id"] == cid("back30") for i in d["inputs"])]
+        self.assertEqual(len(step), 1)
+        self.assertEqual([(i["id"], i["property"]) for i in step[0]["inputs"]],
+                         [(cid(p), "n_clicks") for p in ("back30", "back1", "fwd1", "fwd30")])
+        self.assertTrue(step[0]["output"].startswith(cid("day") + ".value@"))      # allow_duplicate
+        self.assertEqual([(s["id"], s["property"]) for s in step[0]["state"]],
+                         [(cid("day"), "value"), (cid("day"), "min"), (cid("day"), "max")])
+        self.assertTrue(step[0]["prevent_initial_call"])
+        off = [d for d in deps if d.get("clientside_function") and cid("back30") + ".disabled" in d["output"]]
+        self.assertEqual(len(off), 1)
+        self.assertEqual(off[0]["output"], "..{}..".format("...".join(cid(p) + ".disabled"
+                                                                     for p in ("back30", "back1", "fwd1", "fwd30"))))
+        self.assertEqual([(i["id"], i["property"]) for i in off[0]["inputs"]],
+                         [(cid("day"), "value"), (cid("day"), "min"), (cid("day"), "max")])
+
+    def test_profile_aligned(self):
+        """T6: the profile's figure has the trumpet's height and margins (v3.plots.SQUARE_MARGIN, v2 keeps PROFILE_MARGIN) and its depth axis reaches -DEPTH_PAD times the deeper of its data's depth and the request's depth_max (data.installation_depth: the installation's deepest ground temperature sensor with data in the station model), as the trumpet's; v2's profile keeps -1.08 times its own depth"""
+        from v2 import figures as v2_figures
+        from v3.plots import DEPTH_PAD, SQUARE_MARGIN
+        from v3.plots import profile as v3_profile
+        model = self.model()
+        self.assertEqual(data.installation_depth(model, "SIS2024-03"), 0.5)
+        self.assertIsNone(data.installation_depth(model, "NUKI-SIS-M9-MAST"))
+        self.assertEqual(data.installation_label(model, "SIS2024-03"), "Borehole SIS2024-03")
+        req = self.request_of(self.show(model, "SIS2024-03", period=TEKBOX_DAYS), "SIS2024-03")
+        self.assertEqual(req["depth_max"], 0.5)
+        self.load(req, "SIS2024-03")
+        store = self.part("SIS2024-03", gt_profile.NAME)["store"]
+        layout = store["draw"]["layout"]
+        self.assertEqual(layout["margin"], SQUARE_MARGIN)
+        self.assertEqual(layout["yaxis"]["range"], [-DEPTH_PAD * 0.5, 0])
+        self.assertEqual(v2_figures.profile_spec(store, "r")["layout"]["margin"], v2_figures.PROFILE_MARGIN)
+        self.assertEqual(v2_figures.profile_spec(store, "r")["layout"]["yaxis"]["range"], [-1.08 * 0.5, 0])
+        deeper = v3_profile.spec(store, "r", depth_max=12.0)["layout"]
+        self.assertEqual(deeper["yaxis"]["range"], [-DEPTH_PAD * 12.0, 0])
+        self.assertEqual(deeper["yaxis"]["title"], v2_figures.profile_spec(store, "r")["layout"]["yaxis"]["title"])
+        self.assertEqual(v3_profile.spec(store, "r", depth_max=0.1)["layout"]["yaxis"]["range"], [-DEPTH_PAD * 0.5, 0])
+        self.assertEqual(v3_profile.depth_range({}, None), [-DEPTH_PAD, 0])
+        sens = lambda z, ts=("GroundTemperature",): {"relative_z": z, "timeseries": list(ts)}  # noqa: E731
+        m = {"installations": [{"identifier": "B", "prefix": None, "label": "L",
+                                "sensors": [sens(-1.0), sens(-9.0, ("SensorTemp",)), sens(2.0), sens(None), sens("-3")]}]}
+        self.assertEqual(data.installation_depth(m, "B"), 3.0)
+        self.assertEqual(data.installation_label(m, "B"), "L")
+        self.assertEqual(data.installation_label(m, "X"), "X")
+        self.assertIsNone(data.installation_depth(m, "X"))
+        self.assertIsNone(data.installation_depth(None, "B"))
 
     def test_profile_full_error(self):
         """Full: a failed /daily for the profile: the time series is shown, the profile says why (the trumpet has its own data)"""
@@ -568,8 +660,9 @@ class CardsTest(BoreholeCase):
         own = [d["output"] for d, i in zip(clientside, inputs) if '"card":"trumpet-store"' in i]
         self.assertEqual(len(own), 1)                       # the trumpet's copy from its own store
         self.assertIn('"card":"trumpet","part":"drawn"', own[0])
-        # the profile drawing and the time series' marks (day marker, trumpet year band)
-        self.assertEqual(sum('"part":"day"' in i for i in inputs), 2)
+        # the profile drawing, the day steps' disabled states and the time series' marks (day
+        # marker, trumpet year band)
+        self.assertEqual(sum('"part":"day"' in i for i in inputs), 3)
         # the trumpet year: its drawing and the time series' marks
         self.assertEqual(sum('"part":"year"' in i for i in inputs), 2)
         marks = [d["output"] for d, i in zip(clientside, inputs) if '"part":"day"' in i and '"part":"year"' in i]

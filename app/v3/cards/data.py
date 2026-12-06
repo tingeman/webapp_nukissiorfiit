@@ -41,8 +41,11 @@ start, end, mode), "fetch": a FETCHERS name, "scope", "station", "label" (the he
 first part), "logger" (the logger dropdown's value), "start", "end" ("YYYY-MM-DD"), "mode"
 ("daily" / "full"), "cards": the tab's card names, "devices": the station model's devices
 (without their sensors: split_by_logger and join.join need only the logger entries, the
-installation /raw their "installations", ``installation_loggers``),
-"extra": anything a fetcher needs besides (T7: the picked device; T8: comparison picks)}.
+installation /raw their "installations", ``installation_loggers``), "depth_max": the
+installation's depth (``installation_depth``: its deepest ground temperature sensor with data,
+m, or None; the profile's depth axis reaches it, as the trumpet's, so the two line up,
+PLAN_v3-trumpet.md T6), "extra": anything a fetcher needs besides (T7: the picked device; T8:
+comparison picks)}.
 An ``extra`` dict with a "key" adds that key as a sixth element of the cache key (the picked
 device: another device is another load). ``PREPARE[fetch](model, logger)`` gives the
 initial (extra, label) of a fetcher that needs one (``"devices"``: the default device).
@@ -245,6 +248,37 @@ def _device_entry(d: dict) -> dict:
                                   "installations")}
 
 
+def installation_label(model, scope) -> str:
+    """The label of installation ``scope`` in the station model, as the tab's request has it
+    (``v3.callbacks.show_tab``: its "prefix", e.g. "Borehole SIS2024-03", else its "label",
+    else ``scope``). ``LABEL_FN`` (v3/cards/trumpet.py) is its browser twin."""
+    inst = next((i for i in (model or {}).get("installations") or [] if i.get("identifier") == scope), None)
+    return (inst or {}).get("prefix") or (inst or {}).get("label") or scope
+
+
+def installation_depth(model, scope) -> float | None:
+    """The depth (m, positive down) of the deepest ground temperature sensor of installation
+    ``scope`` in the station model (``api_client.station_model``: its "sensors" with a
+    "GroundTemperature" series with data and ``relative_z`` <= 0, the series
+    ``api_client.ground_temperature`` draws), whatever logger recorded it; None without one.
+    The profile and the trumpet draw their depth axes at least this deep (``v3.plots``), so a
+    depth sits at the same height in both, for every logger choice and period.
+    ``DEPTH_FN`` (v3/cards/trumpet.py) is its browser twin."""
+    inst = next((i for i in (model or {}).get("installations") or [] if i.get("identifier") == scope), None)
+    depths = []
+    for s in (inst or {}).get("sensors") or []:
+        z = s.get("relative_z")
+        if "GroundTemperature" not in (s.get("timeseries") or []) or z is None:
+            continue
+        try:
+            z = float(z)
+        except (TypeError, ValueError):
+            continue
+        if z <= 0:
+            depths.append(-z + 0.0)     # + 0.0: no -0.0 (JSON "-0.0"; JS writes 0)
+    return max(depths) if depths else None
+
+
 def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetch: str,
             label: str | None = None, extra=None, compare=None) -> dict:
     """The request of a tab (see the module docstring); ``compare``: the comparison items of
@@ -256,7 +290,8 @@ def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetc
     req = {"key": cache_key(scope, logger_value, start, end, mode), "fetch": fetch, "scope": scope,
            "station": (model or {}).get("station"), "label": label or scope, "logger": logger_value,
            "start": start, "end": end, "mode": mode, "cards": list(cards),
-           "devices": [_device_entry(d) for d in (model or {}).get("devices") or []], "extra": None}
+           "devices": [_device_entry(d) for d in (model or {}).get("devices") or []],
+           "depth_max": installation_depth(model, scope), "extra": None}
     if compare is not None:
         req["compare"] = list(compare)
     return with_extra(req, extra)

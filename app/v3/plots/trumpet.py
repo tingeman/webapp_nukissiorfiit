@@ -12,6 +12,11 @@ trumpet.py, f71f219, the version that webapp_grl_tsp's figures.py uses at 8fd8a7
     daily_data(selected)                           -> v2.trumpet.DailyData of Selected DailySeries
     trumpets(selected) / trumpets_from_payloads(payloads) -> v2.trumpet.all_trumpets() structure
 
+The v3 profile is aligned with ``trumpet_figure`` (PLAN_v3-trumpet.md T6): its margins
+(``v3.plots.SQUARE_MARGIN``) and depth padding (``v3.plots.DEPTH_PAD``) equal this figure's
+``margin`` and ``* 1.05``; change them together (the tests check). The v3 trumpet card passes
+the common depth (``v3.plots.common_depth``) as ``depth_max``.
+
 v3 only (PLAN_v3-trumpet.md T3): ``time_band(year, lo, hi, y0)``, the band of ``year_band``
 as the borehole time series card draws it (v3/cards/gt_timeseries.py, ``marks``): named
 (``BAND_NAME``, ``BAND_LABEL_NAME``: the card finds them by name, never by index), clipped to

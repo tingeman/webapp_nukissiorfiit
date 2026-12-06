@@ -72,11 +72,22 @@ PROFILE_TABLE_MAX = "Max [°C]"
 PROFILE_TABLE_ANNUAL_MIN = "Annual min [°C]"
 PROFILE_TABLE_ANNUAL_MAX = "Annual max [°C]"
 PROFILE_TABLE_EMPTY = "No values on this day."
+# the day steps around the profile's day slider (PLAN_v3-trumpet.md T6): part -> (label, title);
+# the labels: minus sign, single angle quotation marks, a no-break space before "d"
+PROFILE_STEPS = {"back30": ("\u221230\u00a0d", "30 days back"), "back1": ("\u2039", "1 day back"),
+                 "fwd1": ("\u203a", "1 day forward"), "fwd30": ("+30\u00a0d", "30 days forward")}
 TRUMPET_YEAR = "Hydrological year (1 August to 31 July)"
-# the label under the year slider (webapp_grl_tsp texts YEAR_SELECTED, YEAR_INCOMPLETE): {period}
-# "2023–2024"; when the year is incomplete in the mode shown, " · " and TRUMPET_INCOMPLETE
-# ({coverage}: "86" or a range over the depths, "5–37", v3.plots.trumpet.coverage_text)
-TRUMPET_SELECTED = "{period}"
+# the info line under the trumpet plot (T6; webapp_grl_tsp texts YEAR_SELECTED, YEAR_INCOMPLETE),
+# its parts joined by " · " (v2 HEADING_SEP), as the profile's: the data used (the installation,
+# the logger or v2's HEADING_ALL, with TRUMPET_JOINED for more than one logger), TRUMPET_RECORD
+# ({start}, {end}: the record's first and last day with data), TRUMPET_INFO ({period}
+# "2023–2024", {mode} TRUMPET_INFO_MODES of the mode shown) and, when the year is incomplete in
+# that mode, TRUMPET_INCOMPLETE ({coverage}: "86" or a range over the depths, "5–37",
+# v3.plots.trumpet.coverage_text)
+TRUMPET_JOINED = "{who} (joined by depth)"
+TRUMPET_RECORD = "daily data {start} to {end}"
+TRUMPET_INFO = "hydrological year {period} (1 August to 31 July), {mode}"
+TRUMPET_INFO_MODES = {"means": "daily means", "extremes": "daily extremes"}
 TRUMPET_INCOMPLETE = "incomplete: {coverage} % of the days"
 # the mode switch (webapp_grl_tsp MODE, MODE_MEANS, MODE_EXTREMES, MODE_HELP)
 TRUMPET_MODE = "Trumpet values"

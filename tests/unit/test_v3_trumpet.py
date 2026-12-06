@@ -1,7 +1,7 @@
 """Unit tests of the trumpet card (app/v3/cards/trumpet.py): its own data (PLAN_v3-trumpet.md T1:
 the installation's whole daily record per logger choice, requested after the tab's own load,
 none for a period, Daily/Full, zoom or pick change or a revisit) and its controls (T2: the
-year slider with greyed incomplete years, the label, the Means / Daily extremes switch, the
+year slider with greyed incomplete years, the info line (T6: source, record, year), the Means / Daily extremes switch, the
 "Show values" table, the size) and the year band in the time series (T3: ``time_band``,
 ``gt_timeseries.marks``, the Python references of the browser's ``BAND_FN`` / ``MARKS_JS``);
 driven over HTTP with Flask's test client against the stub
@@ -12,6 +12,7 @@ recorded by the Tekbox 2024-10-14..18). Each test's docstring is its name in the
 ("unit: v3_trumpet: <docstring>")."""
 import datetime as dt
 import json
+import re
 import unittest
 from unittest import mock
 
@@ -20,7 +21,7 @@ from dash import no_update
 
 from support import config  # noqa: F401  (sets up sys.path and the settings)
 
-from v2 import api_client, figures, texts as v2_texts  # noqa: E402
+from v2 import api_client, figures, join, texts as v2_texts  # noqa: E402
 from v2 import profile as v2_profile  # noqa: E402
 from v3 import texts  # noqa: E402
 from v3.cards import data, gt_profile, gt_timeseries, trumpet  # noqa: E402
@@ -103,10 +104,14 @@ class LoadTest(TrumpetCase):
         self.assertEqual([t["name"] for t in fig["data"]], ["Maximum", "Minimum", "Average"])
         self.assertEqual(len(fig["data"][0]["y"]), 3)               # three depths
         self.assertIn(BH, fig["layout"]["legend"]["title"]["text"])
+        loggers = "; ".join(join.short_label(d) for d in model["devices"] if BH in d["installations"])
         for mode in trumpet.MODES:
-            label = part["labels"][mode]["2024"]
-            self.assertEqual(label["period"], "2024–2025")
-            self.assertRegex(label["incomplete"], r"^incomplete: [0-9–]+ % of the days$")
+            label = part["labels"][mode]["2024"]       # the info line under the plot (T6)
+            self.assertRegex(label, "^Borehole SIS2024-03 · All loggers: " + re.escape(loggers)
+                             + r"( \(joined by depth\))? · daily data 2024-10-14 to 2024-10-18 · "
+                             + "hydrological year 2024–2025 \\(1 August to 31 July\\), daily "
+                             + {"means": "means", "extremes": "extremes"}[mode]
+                             + " · incomplete: [0-9–]+ % of the days$")
             table = part["tables"][mode]["2024"]
             self.assertEqual(table["title"], "2024–2025 · " + trumpet.MODE_NAMES[mode])
             self.assertEqual([r[0] for r in table["rows"]], ["0.1", "0.25", "0.5"])
@@ -363,7 +368,7 @@ class ErrorTest(TrumpetCase):
         model = self.model()
         self.open(model, BH)
         _, go = self.trumpet_gate(BH)
-        with mock.patch.object(trumpet.tr, "trumpets", side_effect=RuntimeError("boom")), \
+        with mock.patch.object(trumpet.tr, "daily_data", side_effect=RuntimeError("boom")), \
                 self.assertLogs("nuki.v3", "ERROR") as logs:
             self.run_trumpet(go, BH)
         self.assertEqual(len([r for r in logs.records if r.levelname == "ERROR"]), 1)
@@ -419,13 +424,47 @@ class ControlsTest(TrumpetCase):
                                "2025": {"label": "2025", "style": trumpet.INCOMPLETE_MARK}})
 
     def test_year_label(self):
-        """the label under the slider: the period "2024–2025"; an incomplete year adds "incomplete: N % of the days" (one value, or the range over the depths)"""
-        self.assertEqual(trumpet.year_label(trumpet_dict()), {"period": "2024–2025", "incomplete": None})
-        self.assertEqual(trumpet.year_label(trumpet_dict(complete=False, valid_days=(314, 314))),
-                         {"period": "2024–2025", "incomplete": "incomplete: 86 % of the days"})
-        self.assertEqual(trumpet.year_label(trumpet_dict(complete=False, valid_days=(18, 135)))["incomplete"],
-                         "incomplete: 5–37 % of the days")
+        """the info line under the plot (T6): the data used, then "hydrological year 2024–2025 (1 August to 31 July), daily means" (or "daily extremes"), then "incomplete: N % of the days" (one value, or the range over the depths) for an incomplete year, joined by " · " as the profile's; capitalised without a prefix"""
+        prefix = "Borehole B · CR300 (1) · daily data 2024-08-01 to 2025-05-10"
+        self.assertEqual(trumpet.year_label(trumpet_dict(), "means", prefix),
+                         prefix + " · hydrological year 2024–2025 (1 August to 31 July), daily means")
+        self.assertEqual(trumpet.year_label(trumpet_dict(mode="extremes"), "extremes", prefix),
+                         prefix + " · hydrological year 2024–2025 (1 August to 31 July), daily extremes")
+        self.assertEqual(trumpet.year_label(trumpet_dict(complete=False, valid_days=(314, 314)), "means", prefix),
+                         prefix + " · hydrological year 2024–2025 (1 August to 31 July), daily means"
+                         " · incomplete: 86 % of the days")
+        self.assertTrue(trumpet.year_label(trumpet_dict(complete=False, valid_days=(18, 135)), "means")
+                        .endswith(" · incomplete: 5–37 % of the days"))
+        self.assertEqual(trumpet.year_label(trumpet_dict(), "means"),
+                         "Hydrological year 2024–2025 (1 August to 31 July), daily means")
         self.assertEqual(texts.TRUMPET_INCOMPLETE.format(coverage="86"), "incomplete: 86 % of the days")
+        self.assertEqual(v2_texts.HEADING_SEP, " · ")
+
+    def test_source_text(self):
+        """the info line's source (T6), as the profile's: the installation's label, then the single logger's short label, or "All loggers: a; b" of the loggers in the joined record, "(joined by depth)" for more than one; then the record: daily data <first> to <last>"""
+        devices = [{"value": "deveui:1", "label": "Tekbox (1), 2024-01-01 to 2024-06-01"},
+                   {"value": "serial:S:2", "label": "CR300 (2), 2024-06-01 to 2025-01-01"}]
+        req = {"scope": "B", "label": "Borehole B", "logger": "deveui:1", "devices": devices}
+        self.assertEqual(trumpet.source_text(req, devices[:1]), "Borehole B · Tekbox (1)")
+        req_all = dict(req, logger=ALL_M9)
+        self.assertEqual(trumpet.source_text(req_all, devices),
+                         "Borehole B · All loggers: Tekbox (1); CR300 (2) (joined by depth)")
+        self.assertEqual(trumpet.source_text(req_all, devices[1:]), "Borehole B · All loggers: CR300 (2)")
+        self.assertEqual(trumpet.source_text(dict(req_all, label=None), []),
+                         "B · All loggers: " + v2_texts.INFO_NO_LOGGER)
+        self.assertEqual(trumpet.record_text("S", "2024-01-02", "2024-03-04"), "S · daily data 2024-01-02 to 2024-03-04")
+        # the same parts as the profile's source (gt_profile.store_part: req.label · data.who)
+        self.assertEqual(v2_texts.HEADING_ALL.format(loggers="Tekbox (1); CR300 (2)"), "All loggers: Tekbox (1); CR300 (2)")
+
+    def test_single_logger_source(self):
+        """with a single logger, the trumpet's info line names that logger (its short label), as the profile's source does"""
+        model = self.model()
+        self.open_trumpet(model, BH, logger=TEKBOX_M9, period=TEKBOX_DAYS)
+        label = self.trumpet_stores[BH]["part"]["labels"]["means"]["2024"]
+        name = join.short_label(next(d for d in model["devices"] if d["value"] == TEKBOX_M9))
+        self.assertTrue(label.startswith(f"Borehole SIS2024-03 · {name} · daily data 2024-10-14 to 2024-10-18 · "), label)
+        profile_source = self.part(BH, gt_profile.NAME)["store"]["source"]
+        self.assertEqual(profile_source, f"Borehole SIS2024-03 · {name}")      # the same wording
 
     def test_year_table(self):
         """the table (webapp_grl_tsp's): depth, max, min, mean (2 decimals, blank for none), valid days; the title the period and the mode; a year without values: no rows (the browser shows TRUMPET_TABLE_EMPTY)"""
@@ -449,9 +488,12 @@ class ControlsTest(TrumpetCase):
                 self.assertGreaterEqual(float(rx[1]), float(rm[1]))      # max
                 self.assertLessEqual(float(rx[2]), float(rm[2]))         # min
         self.assertEqual(part["tables"]["means"]["2023"]["rows"][2][4], "336")     # 366 - 30 days
-        self.assertIsNone(part["labels"]["means"]["2023"]["incomplete"])            # 336/366 >= 90 %
-        self.assertEqual(part["labels"]["means"]["2025"]["incomplete"], "incomplete: 17 % of the days")
-        self.assertEqual(part["labels"]["extremes"]["2025"]["incomplete"], "incomplete: 17 % of the days")
+        self.assertNotIn("incomplete", part["labels"]["means"]["2023"])             # 336/366 >= 90 %
+        self.assertTrue(part["labels"]["means"]["2025"].endswith(" · incomplete: 17 % of the days"))
+        self.assertTrue(part["labels"]["extremes"]["2025"].endswith(" · incomplete: 17 % of the days"))
+        self.assertEqual(part["labels"]["means"]["2023"],          # no source: the record's days first
+                         "daily data 2023-08-01 to 2025-09-30 · hydrological year 2023–2024 (1 August to 31 July), "
+                         "daily means")
         self.assertNotEqual(part["figures"]["means"]["2024"], part["figures"]["extremes"]["2024"])
         self.assertLess(len(json.dumps(part)), 40_000)
 
@@ -481,6 +523,40 @@ class ControlsTest(TrumpetCase):
         self.assertNotIn("open", folds[0]["props"])                 # closed: the browser's own toggle
         self.assertEqual(folds[0]["props"]["children"][0]["props"]["children"], texts.VALUES_SHOW)
         self.assertEqual(folds[0]["props"]["children"][1]["props"]["id"], {"card": "trumpet", "scope": BH, "part": "table"})
+        # T6: title, slider row (on top), plot, info line, button row (the mode switch), the fold
+        body = json.loads(json.dumps(card, default=lambda o: o.to_plotly_json()))["props"]["children"]["props"]["children"][-1]
+        kids = body["props"]["children"]
+        self.assertEqual(kids[0]["props"]["className"], "nuki-v3-slider-row")
+        self.assertEqual(kids[0]["props"]["children"][0]["props"]["children"], texts.TRUMPET_YEAR)
+        self.assertEqual(kids[0]["props"]["children"][1]["props"]["children"]["props"]["id"]["part"], "year")
+        self.assertEqual(kids[1]["props"]["id"]["part"], "graph")
+        self.assertEqual((kids[2]["props"]["id"]["part"], kids[2]["props"]["className"]),
+                         ("label", "nuki-info nuki-v3-plot-info"))
+        self.assertEqual(kids[3]["props"]["className"], "nuki-v3-button-row")
+        self.assertEqual(kids[3]["props"]["children"][1]["props"]["children"]["props"]["id"]["part"], "mode")
+        self.assertEqual(kids[4]["type"], "Details")
+
+    def test_aligned_with_profile(self):
+        """T6: the trumpet figure has the profile's height and margins (v3.plots.SQUARE_MARGIN) and its depth axis reaches the deeper of the record's depths and the load request's depth_max (the installation's, from the station model), padded by DEPTH_PAD; the gate puts the installation's label and depth into the load request"""
+        from v3.plots import DEPTH_PAD, SQUARE_HEIGHT, SQUARE_MARGIN
+        days = np.arange(np.datetime64("2023-08-01"), np.datetime64("2024-10-01"))
+        sel = synthetic(days)
+        own = trumpet.trumpet_part(sel, "B1")["figures"]["means"]["2023"]["layout"]
+        self.assertEqual(list(own["yaxis"]["range"]), [2.0 * DEPTH_PAD, 0])
+        self.assertEqual(dict(own["margin"]), SQUARE_MARGIN)
+        self.assertEqual(own["height"], SQUARE_HEIGHT)
+        deep = trumpet.trumpet_part(sel, "B1", depth_max=10.0)["figures"]["extremes"]["2023"]["layout"]
+        self.assertEqual(list(deep["yaxis"]["range"]), [10.0 * DEPTH_PAD, 0])
+        shallow = trumpet.trumpet_part(sel, "B1", depth_max=1.0)["figures"]["means"]["2024"]["layout"]
+        self.assertEqual(list(shallow["yaxis"]["range"]), [2.0 * DEPTH_PAD, 0])
+        model = self.model()
+        go = trumpet.load_request([BH, ALL_M9], model)
+        self.assertEqual(go["label"], "Borehole SIS2024-03")
+        self.assertEqual(go["depth_max"], data.installation_depth(model, BH))
+        self.assertEqual(go["depth_max"], 0.5)          # the stub's deepest sensor there: -0.50 m
+        for fn in (trumpet.DEPTH_FN, trumpet.LABEL_FN):
+            self.assertIn(fn, trumpet.GATE_JS)
+            self.assertIn(fn, trumpet.REVISIT_JS)
 
 
 class DrawTest(TrumpetCase):
@@ -500,7 +576,7 @@ class DrawTest(TrumpetCase):
         self.assertIn(json.dumps(trumpet.TABLE_HEAD), trumpet.DRAW_JS)
         self.assertIn(json.dumps(texts.TRUMPET_TABLE_EMPTY), trumpet.DRAW_JS)
         self.assertIn("{rev: tstore.rev, year: Number(year), mode: mode}", trumpet.DRAW_JS)
-        self.assertIn("'text-muted'", trumpet.DRAW_JS)
+        self.assertIn("var label = (part.labels[mode] || {})[y] || '';", trumpet.DRAW_JS)   # a text (T6)
         deps = self.http.get("/app/nuki/v3/_dash-dependencies").get_json()
         loaders = [d for d in deps if not d.get("clientside_function") and '"card":"trumpet-load"' in
                    " ".join(i["id"] for i in d["inputs"])]

@@ -25,10 +25,30 @@ Size of the near-square plots (the profile and the trumpet, PLAN_v3-trumpet.md T
 ``SQUARE_HEIGHT`` px tall, at most ``SQUARE_MAX_WIDTH`` px wide (height/width >= 0.8); on a
 narrower card the width shrinks with it and the height stays (taller than wide, as in the
 webapp_grl_tsp app). The cards give the graph both (``square_style``).
+
+Aligned side by side (PLAN_v3-trumpet.md T6): the two plots' axes boxes start and end at the
+same height and a depth sits at the same height in both. So both figures have the same
+height and the same margins (``SQUARE_MARGIN``: the trumpet's, ported from webapp_grl_tsp;
+both draw the x axis on top with its title inside the top margin; their legends and
+annotations sit inside the axes box, and no axis has ``automargin``, so nothing pushes the
+box), and the same depth extent: ``DEPTH_PAD`` times the deeper of the two depths, from 0
+(the trumpet's ``[d, 0]``, reversed; the profile keeps its negative-down axis, ``[-d, 0]``).
+The common depth is ``v3.cards.data.installation_depth`` of the station model (the
+installation's deepest ground temperature sensor with data), which both cards get with their
+request, or the card's own data when deeper (``common_depth``). The blocks above the plots
+(title, slider row) have the same height by CSS (``.nuki-v3-slider-row``, v3/assets/v3.css).
 """
 
 SQUARE_HEIGHT = 600
 SQUARE_MAX_WIDTH = 750
+SQUARE_MARGIN = {"l": 70, "r": 20, "t": 70, "b": 20}     # = plots.trumpet.trumpet_figure's margin
+DEPTH_PAD = 1.05            # the depth axis' extent beyond the deepest depth (= trumpet_figure's)
+
+
+def common_depth(*depths) -> float | None:
+    """The deepest of ``depths`` (m, positive down; None values left out), None if none."""
+    known = [float(d) for d in depths if d is not None]
+    return max(known) if known else None
 
 
 def square_style(height: int = SQUARE_HEIGHT) -> dict:

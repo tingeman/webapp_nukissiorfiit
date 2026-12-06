@@ -34,15 +34,16 @@ tab's stores of v3/cards/data.py:
     key_id(scope)    {"card": "trumpet-key", ...}    small: {"key" (None after an error, so
                      the next trigger retries), "pending" (a load in flight, as data.py's)}
     load_id(scope)   {"card": "trumpet-load", ...}   the trumpet request the loader loads, set
-                     by the gates (``load_request``: key, scope, logger, station, devices)
+                     by the gates (``load_request``: key, scope, logger, station, label,
+                     devices, depth_max)
     view_id(scope)   {"card": "trumpet-view", ...}   what is shown: None, or {"rev" (of the
                      trumpet store drawn), "year", "mode"}, written by the drawing; the copy
                      reads it, so a revisit of the tab (a new card) shows the same year and
                      mode again (see "Drawing")
 
 Inside the card (``card_id(NAME, scope, part)``): "note", "body", "year" (dcc.Slider), "label"
-(under the slider), "mode" (RadioItems), "graph", "table" (the "Show values" fold's content,
-v3/cards/values.py), "drawn" (dcc.Store: the trumpet store "rev" drawn).
+(the info line under the plot), "mode" (RadioItems), "graph", "table" (the "Show values"
+fold's content, v3/cards/values.py), "drawn" (dcc.Store: the trumpet store "rev" drawn).
 
 How the callbacks resolve (the renderer's rules: v3/cards/data.py, tests/unit/test_v3_wiring.py)
 -------------------------------------------------------------------------------------------------
@@ -118,24 +119,36 @@ card shows what the old one showed), else the part's default. The mode: the view
 
 ``DRAW_JS`` (Inputs the slider, the switch and the "drawn" store, so a new load draws even
 when its year and mode equal the last ones; State the trumpet store and the request): the
-figure, the label under the slider and the table of that year and mode, all from the part,
+figure, the info line under the plot and the table of that year and mode, all from the part,
 and the view store {"rev", "year", "mode"}.
 
 The slider (webapp_grl_tsp's): every year with data as a mark (``year_marks``: labels thinned
 to ``MAX_YEAR_LABELS``, the years incomplete in "means" mode grey and italic, ``step=None``:
-only the marks can be picked), ``included=False``, ``updatemode="mouseup"``. The label under
-it: the period, plus " · incomplete: N % of the days" when the year is incomplete in the mode
-shown (``year_label``). The table (``year_table``): depth, max, min, mean, valid days of the
-year and mode, titled with the period and the mode, in the "Show values" fold (closed).
+only the marks can be picked), ``included=False``, ``updatemode="mouseup"``. The info line
+under the plot (``year_label``, T6), as the profile's: the data used (``source_text``: the
+installation's label, the logger, or "All loggers: …" and "(joined by depth)" for more than
+one; then ``record_text``: "daily data <first> to <last>", the record's days with data), then
+"hydrological year 2023–2024 (1 August to 31 July), daily means" (or "daily extremes"), plus
+"incomplete: N % of the days" when the year is incomplete in the mode shown, joined by " · ".
+The table (``year_table``): depth, max, min, mean, valid days of the year and mode, titled
+with the period and the mode, in the "Show values" fold (closed).
 
 Size: the plot ``tr.TR_HEIGHT`` (600 px) tall and at most ``v3.plots.SQUARE_MAX_WIDTH`` wide
 (``square_style``), left-aligned; the tab places this card next to the profile on wide
 windows (``v3.tabs.ROWS``).
 
+Order and alignment (T6): title, the slider row, the plot, the info line, the button row (the
+Means / Daily extremes switch), "Show values", as the profile card. The slider row has the
+profile's slider row's height (``.nuki-v3-slider-row``, v3.css) and the figure the profile's
+height and margins (``v3.plots.SQUARE_MARGIN``); its depth axis reaches the deeper of the
+record's depths and the load request's ``depth_max`` (the installation's depth from the
+station model, ``data.installation_depth``, which the gates put in with ``DEPTH_FN``, its
+browser twin), as the profile's, so a depth sits at the same height in both plots.
+
 The part (``trumpet_part``): {"note"} without data, else {"years", "default" (``all_trumpets``'
 default_year: the latest year complete in "means" mode, else the latest), "min", "max",
-"marks" (the slider's), "figures": {mode: {year: figure}}, "labels": {mode: {year:
-{"period", "incomplete" (text or None)}}}, "tables": {mode: {year: {"title", "rows" (texts)}}},
+"marks" (the slider's), "figures": {mode: {year: figure}}, "labels": {mode: {year: the info
+line}}, "tables": {mode: {year: {"title", "rows" (texts)}}},
 "note": None}, for every hydrological year with data and both modes (a few years x two modes
 x a few KB; the table cells are formatted here, so the browser only lays them out).
 
@@ -169,7 +182,7 @@ from v2 import texts as v2_texts
 from v2 import trumpet as v2_trumpet
 
 from .. import texts
-from ..plots import square_style
+from ..plots import common_depth, square_style
 from ..plots import trumpet as tr
 from . import TabContext, card_id, data, values
 
@@ -226,16 +239,16 @@ def layout(scope: str, tab: TabContext | None = None):
         dcc.Store(id=card_id(NAME, scope, "drawn")),        # the trumpet store "rev" drawn
         html.Div(texts.CARD_LOADING, id=card_id(NAME, scope, "note"), className="nuki-profile-note"),
         html.Div([
-            dbc.Row([
-                v2_layout._field(texts.TRUMPET_YEAR, html.Div([
-                    html.Div(slider, className="nuki-v3-year-slider"),
-                    html.Div(id=card_id(NAME, scope, "label"), className="nuki-v3-year-label"),
-                ]), xs=12),
-                v2_layout._field(texts.TRUMPET_MODE, html.Div(mode, title=texts.TRUMPET_MODE_HELP), xs=12),
-            ], className="g-2 mb-2"),
+            html.Div([      # the same height as the profile's (v3.css): the plots line up
+                dbc.Label(texts.TRUMPET_YEAR, className="nuki-label"),
+                html.Div(slider, className="nuki-v3-year-slider"),
+            ], className="nuki-v3-slider-row"),
             # explicit height: created inside the hidden body
             dcc.Graph(id=card_id(NAME, scope, "graph"), config=v2_layout.CONFIG,
                       style=square_style(tr.TR_HEIGHT), figure=tr.empty_figure("")),
+            html.Div(id=card_id(NAME, scope, "label"), className="nuki-info nuki-v3-plot-info"),
+            html.Div([dbc.Label(texts.TRUMPET_MODE, className="nuki-label"),
+                      html.Div(mode, title=texts.TRUMPET_MODE_HELP)], className="nuki-v3-button-row"),
             values.fold(card_id(NAME, scope, "table")),
         ], id=card_id(NAME, scope, "body"), style={"display": "none"}),
     ]), id=card_id(NAME, scope), className="nuki-card nuki-v3-card mb-3")
@@ -260,14 +273,43 @@ def year_marks(trumpets: dict) -> dict:
     return marks
 
 
-def year_label(t: dict) -> dict:
-    """The label under the slider of a ``v2.trumpet.trumpet`` dict, as data for the browser:
-    {"period": "2023–2024", "incomplete": "incomplete: 86 % of the days", or None for a
-    complete year} (webapp_grl_tsp ``callbacks.year_label``)."""
-    incomplete = None
+def year_label(t: dict, mode: str, prefix: str | None = None) -> str:
+    """The info line under the plot of a ``v2.trumpet.trumpet`` dict shown in ``mode``:
+    ``prefix`` (the data used, ``record_text``), then "hydrological year 2023–2024 (1 August to
+    31 July), daily means", then "incomplete: 86 % of the days" when the year is incomplete in
+    that mode (webapp_grl_tsp ``callbacks.year_label``'s coverage text), joined by " · " (the
+    profile's separator, ``v2.texts.HEADING_SEP``); capitalised without a prefix."""
+    year = texts.TRUMPET_INFO.format(period=period_text(t["year"]), mode=texts.TRUMPET_INFO_MODES[mode])
+    parts = [prefix, year] if prefix else [year[:1].upper() + year[1:]]
     if not t["complete"]:
-        incomplete = texts.TRUMPET_INCOMPLETE.format(coverage=tr.coverage_text(t))
-    return {"period": texts.TRUMPET_SELECTED.format(period=period_text(t["year"])), "incomplete": incomplete}
+        parts.append(texts.TRUMPET_INCOMPLETE.format(coverage=tr.coverage_text(t)))
+    return v2_texts.HEADING_SEP.join(parts)
+
+
+def source_text(req: dict, loggers: list) -> str:
+    """The data the trumpet uses, as the profile's source (``v3.cards.gt_profile.store_part``:
+    the installation's label, then ``data.who``'s logger part): "Borehole SIS2024-03 · CR300_M6
+    (12096)" for a single logger (its short label), "Borehole SIS2024-03 · All loggers: Tekbox
+    (…); CR300_M6 (12096) (joined by depth)" for All loggers, ``loggers`` the loggers whose
+    data the joined record holds (``join.Joined.loggers``, in order; "joined by depth" only for
+    more than one)."""
+    value = req.get("logger")
+    if value and not v2_callbacks.is_all(value):
+        device = next((d for d in req.get("devices") or [] if isinstance(d, dict) and d.get("value") == value), None)
+        who = join.short_label(device) if device else str(value)
+    else:
+        names = [join.short_label(d) for d in loggers or []]
+        who = v2_texts.HEADING_ALL.format(loggers="; ".join(names) or v2_texts.INFO_NO_LOGGER)
+        if len(names) > 1:
+            who = texts.TRUMPET_JOINED.format(who=who)
+    return v2_texts.HEADING_SEP.join([req.get("label") or req.get("scope") or "", who])
+
+
+def record_text(source: str | None, first: str, last: str) -> str:
+    """The info line's prefix: ``source`` (``source_text``), then "daily data 2024-10-14 to
+    2026-12-05" (the record's first and last day with data)."""
+    record = texts.TRUMPET_RECORD.format(start=first, end=last)
+    return v2_texts.HEADING_SEP.join([source, record]) if source else record
 
 
 def _value(v) -> str:
@@ -297,10 +339,13 @@ def trumpet_key(tab_key) -> list | None:
 def load_request(key: list, model) -> dict:
     """The trumpet request of a trumpet key (what the gates put into the load store): the
     station and its devices (``DEVICE_FIELDS``: what join.join and installation_loggers need)
-    from the station model."""
+    and the installation's label (``data.installation_label``: the info line starts with it, as
+    the profile's) and depth (``data.installation_depth``: the depth axis reaches it, as the
+    profile's) from the station model."""
     devices = [{k: d.get(k) for k in DEVICE_FIELDS} for d in (model or {}).get("devices") or []]
     return {"key": list(key), "scope": key[0], "logger": key[1], "station": (model or {}).get("station"),
-            "devices": devices}
+            "label": data.installation_label(model, key[0]), "devices": devices,
+            "depth_max": data.installation_depth(model, key[0])}
 
 
 def gate(tab_store, model, key_state, now_ms: float):
@@ -330,6 +375,26 @@ def revisit(req, tab_store, model, key_state, now_ms: float):
     return gate(tab_store, model, key_state, now_ms)
 
 
+# data.installation_depth in JavaScript (the gates build the load request from the station model)
+DEPTH_FN = """function installationDepth(model, scope) {
+  var inst = ((model && model.installations) || []).filter(function (i) { return i && i.identifier === scope; })[0];
+  var best = null;
+  ((inst && inst.sensors) || []).forEach(function (s) {
+    if (!s || (s.timeseries || []).indexOf("GroundTemperature") < 0) { return; }
+    if (s.relative_z === null || s.relative_z === undefined || s.relative_z === "") { return; }
+    var z = Number(s.relative_z);
+    if (isNaN(z) || z > 0) { return; }
+    if (best === null || -z > best) { best = -z; }
+  });
+  return best === null ? null : best + 0;
+}"""
+
+# data.installation_label in JavaScript
+LABEL_FN = """function installationLabel(model, scope) {
+  var inst = ((model && model.installations) || []).filter(function (i) { return i && i.identifier === scope; })[0];
+  return (inst && (inst.prefix || inst.label)) || scope;
+}"""
+
 _GATE_FN = """function trumpetGate(store, model, ks) {
   var dc = window.dash_clientside;
   var tk = store && store.key;
@@ -349,9 +414,9 @@ _GATE_FN = """function trumpetGate(store, model, ks) {
     var out = {}; fields.forEach(function (f) { out[f] = d[f] === undefined ? null : d[f]; }); return out;
   });
   var load = {key: want, scope: want[0], logger: want[1], station: (model && model.station) || null,
-              devices: devices};
+              label: (%s)(model, want[0]), devices: devices, depth_max: (%s)(model, want[0])};
   return [load, Object.assign({}, ks || {}, {pending: {key: key, t: now}})];
-}""" % (data.PENDING_SECONDS * 1000, json.dumps(list(DEVICE_FIELDS)))
+}""" % (data.PENDING_SECONDS * 1000, json.dumps(list(DEVICE_FIELDS)), LABEL_FN, DEPTH_FN)
 
 GATE_JS = "function (store, model, ks) {\n  return (" + _GATE_FN + ")(store, model, ks);\n}"
 
@@ -389,23 +454,30 @@ def first_day(source: dict, single: str | None) -> dt.date | None:
     return min(days) if days else None
 
 
-def trumpet_part(selected: list, hole: str) -> dict:
+def trumpet_part(selected: list, hole: str, depth_max: float | None = None, source: str | None = None) -> dict:
     """The part (see the module docstring) of ground temperature ``api_client.Selected`` with
-    a DailySeries each; ``hole`` names the borehole in the legend."""
+    a DailySeries each; ``hole`` names the borehole in the legend; the depth axis reaches the
+    deeper of the data's depths and ``depth_max`` (the installation's, ``v3.plots``); the info
+    lines start with ``source`` (``source_text``) and the record's days with data."""
     if not any(len(s.series.time) for s in selected):
         return {"note": texts.TRUMPET_NO_DATA}
-    trumpets = tr.trumpets(selected)
+    daily = tr.daily_data(selected)
+    trumpets = v2_trumpet.all_trumpets(daily)
     years = trumpets["years"]
     if not years:
         return {"note": texts.TRUMPET_NO_DATA}
+    depth = common_depth(trumpets["depth_max"], depth_max)
     figures = {mode: {str(y): tr.trumpet_figure(trumpets[mode][str(y)], hole, trumpets["x_range"][mode],
-                                                trumpets["depth_max"]).to_plotly_json() for y in years}
+                                                depth).to_plotly_json() for y in years}
                for mode in MODES}
     per_year = lambda f: {mode: {str(y): f(trumpets[mode][str(y)], mode) for y in years}  # noqa: E731
                           for mode in MODES}
+    days = daily.days[daily.count.sum(axis=0) > 0]          # the days with any value
+    prefix = record_text(source, str(days[0]), str(days[-1]))
     return {"years": years, "default": trumpets["default_year"], "min": years[0], "max": years[-1],
             "marks": year_marks(trumpets), "figures": figures,
-            "labels": per_year(lambda t, mode: year_label(t)), "tables": per_year(year_table), "note": None}
+            "labels": per_year(lambda t, mode: year_label(t, mode, prefix)), "tables": per_year(year_table),
+            "note": None}
 
 
 def fetch_part(client, req: dict, today: dt.date | None = None):
@@ -422,7 +494,8 @@ def fetch_part(client, req: dict, today: dt.date | None = None):
     result = client.installation_daily(scope, first, max(first, today), logger_value=single)
     model = {"station": req.get("station"), "devices": devices}
     joined = join.join(api_client.split_by_logger(result.series, model))
-    return trumpet_part(api_client.ground_temperature(joined.series), scope), result
+    return trumpet_part(api_client.ground_temperature(joined.series), scope, req.get("depth_max"),
+                        source_text(req, joined.loggers)), result
 
 
 def _store(key, part) -> dict:
@@ -486,14 +559,7 @@ DRAW_JS = ("function (year, mode, drawn, tstore, req) {\n"
            "  var y = String(year);\n"
            "  var fig = (part.figures[mode] || {})[y];\n"
            "  if (!fig) { return keep; }\n"
-           "  var el = function (type, children, className) {\n"
-           "    var props = {children: children};\n"
-           "    if (className) { props.className = className; }\n"
-           "    return {type: type, namespace: 'dash_html_components', props: props};\n"
-           "  };\n"
-           "  var lab = (part.labels[mode] || {})[y];\n"
-           "  var label = !lab ? '' : !lab.incomplete ? el('Strong', lab.period)\n"
-           "    : [el('Strong', lab.period), el('Span', ' · ' + lab.incomplete, 'text-muted')];\n"
+           "  var label = (part.labels[mode] || {})[y] || '';\n"
            "  var tb = (part.tables[mode] || {})[y] || {title: '', rows: []};\n"
            f"  var table = ({values.TABLE_FN})(tb.title, {json.dumps(TABLE_HEAD)}, tb.rows,\n"
            f"                                  {json.dumps(texts.TRUMPET_TABLE_EMPTY)});\n"
