@@ -156,7 +156,7 @@ class WiringTest(BoreholeCase):
             self.check_chunk(content, page | stores | content, scope)
 
     def test_trumpet_wiring(self):
-        """the trumpet's own stores: made with the tab stores, for the borehole tabs only; a change of a borehole's tab store runs the trumpet's gate and a change of its load store the trumpet's loader, with all their parts, whatever tab is shown; a change of its trumpet store runs the copy only while that borehole is shown; a new borehole content runs the revisit gate; the year, the mode and "drawn" run the drawing (with the view store), the view store runs nothing"""
+        """the trumpet's own stores: made with the tab stores, for the borehole tabs only; a change of a borehole's tab store runs the trumpet's gate and a change of its load store the trumpet's loader, with all their parts, whatever tab is shown; a change of its trumpet store runs the copy only while that borehole is shown; a new borehole content runs the revisit gate; the year, the mode and "drawn" run the drawing (with the view store), the year also the time series' marks (T3: the year band; as do the time series' view and the profile's day and store), the view store runs nothing"""
         model = self.model()
         page = self.ids(json.loads(self.http.get(v3.URL_PREFIX + "_dash-layout").get_data(as_text=True)))
         r = self.post("make_stores", [("tab-stores", "children"), ("tab-stores-rev", "data")],
@@ -177,7 +177,9 @@ class WiringTest(BoreholeCase):
                 ident = d["output"] + " " + " ".join(i["id"] for i in d["inputs"])
                 if '"card":"trumpet' not in ident:
                     continue
-                if '"card":"trumpet-load"' in d["output"]:
+                if '"card":"gt_timeseries"' in d["output"]:
+                    name = "marks"          # the time series' day marker and year band (T3)
+                elif '"card":"trumpet-load"' in d["output"]:
                     name = "revisit" if '"card":"tab-request"' in ident else "gate"
                 elif '"card":"trumpet-view"' in d["output"]:
                     name = "draw"
@@ -199,7 +201,13 @@ class WiringTest(BoreholeCase):
             self.assertEqual(trumpet_runs(data.request_id(scope), universe), {"revisit": []}, scope)
             for part in ("year", "mode", "drawn"):
                 self.assertEqual(trumpet_runs({"card": "trumpet", "scope": scope, "part": part}, universe),
-                                 {"draw": []}, (scope, part))
+                                 {"draw": [], "marks": []} if part == "year" else {"draw": []}, (scope, part))
+            # the marks also run, with all their parts, for the time series' view and the profile
+            for card, part in (("gt_timeseries", "view"), ("gt_profile", "day"), ("gt_profile", "store")):
+                runs = [(d["output"], missing) for d, missing in self.resolve_change(
+                    {"card": card, "scope": scope, "part": part}, universe)
+                    if d["output"].startswith('{"card":"gt_timeseries","part":"graph"')]
+                self.assertEqual([m for _, m in runs], [[]], (scope, card, part))
             for on, content in shown.items():
                 self.assertEqual(trumpet_runs(trumpet.view_id(scope), page | stores | content), {}, (scope, on))
         for scope in set(shown) - set(boreholes):

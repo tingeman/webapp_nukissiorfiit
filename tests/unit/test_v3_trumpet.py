@@ -2,7 +2,9 @@
 the installation's whole daily record per logger choice, requested after the tab's own load,
 none for a period, Daily/Full, zoom or pick change or a revisit) and its controls (T2: the
 year slider with greyed incomplete years, the label, the Means / Daily extremes switch, the
-"Show values" table, the size); driven over HTTP with Flask's test client against the stub
+"Show values" table, the size) and the year band in the time series (T3: ``time_band``,
+``gt_timeseries.marks``, the Python references of the browser's ``BAND_FN`` / ``MARKS_JS``);
+driven over HTTP with Flask's test client against the stub
 monitoring_db API (tests/fake_api.py), the clientside gates by their Python references
 (trumpet.gate, trumpet.revisit), as test_v3_borehole.py does for the tab's loader. The
 drawing's JS is checked by its strings here (the part it reads is checked in full). Fixture data: tests/fixtures/make_fixtures.py (Mast 9: borehole SIS2024-03
@@ -17,12 +19,14 @@ import numpy as np
 
 from support import config  # noqa: F401  (sets up sys.path and the settings)
 
-from v2 import api_client, texts as v2_texts  # noqa: E402
+from v2 import api_client, figures, texts as v2_texts  # noqa: E402
+from v2 import profile as v2_profile  # noqa: E402
 from v3 import texts  # noqa: E402
-from v3.cards import data, gt_timeseries, trumpet  # noqa: E402
+from v3.cards import data, gt_profile, gt_timeseries, trumpet  # noqa: E402
+from v3.plots import trumpet as tr  # noqa: E402
 
-from test_v3_borehole import TEKBOX_DAYS  # noqa: E402
-from test_v3_compare import AIR, CompareCase  # noqa: E402
+from test_v3_borehole import TEKBOX_DAYS, sid  # noqa: E402
+from test_v3_compare import AIR, CompareCase, apply_patch  # noqa: E402
 from test_v3_page import ALL_M9, TEKBOX_M9, components  # noqa: E402
 
 BH = "SIS2024-03"
@@ -407,6 +411,193 @@ class DrawTest(TrumpetCase):
         self.assertEqual(trumpet.view_id(BH), {"card": "trumpet-view", "scope": BH})
         self.assertEqual([s.id for s in trumpet.tab_stores(BH)],
                          [trumpet.store_id(BH), trumpet.key_id(BH), trumpet.load_id(BH), trumpet.view_id(BH)])
+
+
+
+def ts_patch(out: dict) -> dict:
+    """``gt_timeseries.marks``' result as the Dash Patch that ``MARKS_JS`` builds."""
+    return {"__dash_patch_update": "__dash_patch_update",
+            "operations": [{"operation": "Assign", "location": ["layout", k], "params": {"value": out[k]}}
+                           for k in ("shapes", "annotations") if k in out]}
+
+
+def with_marks(fig, view, day, store, year):
+    """The figure after ``MARKS_JS`` (unchanged when it returns no_update)."""
+    out = gt_timeseries.marks(fig, view, day, store, year)
+    return fig if out is None else apply_patch(fig, ts_patch(out))
+
+
+class BandTest(TrumpetCase):
+    """The year band in the borehole time series (PLAN_v3-trumpet.md T3)."""
+
+    CHANGE = {"type": "line", "xref": "x", "yref": "paper", "x0": "2024-03-01 00:00:00", "x1": "2024-03-01 00:00:00",
+              "y0": 0, "y1": 1, "name": "logger-change"}
+    TITLE = {"text": "Ground temperature", "name": "row:ground", "x": 0, "y": 1}
+    CHANGE_LABEL = {"text": "Tekbox →", "name": "logger-change", "x": "2024-03-01 00:00:00", "y": 1}
+
+    def figure(self):
+        return {"data": [{"x": ["2023-01-01", "2023-06-01", "2025-06-30"]},
+                         {"x": [None, "2023-02-01T06:00:00", None, "2024-01-01T12:00:00", None]}, {"y": [1]}],
+                "layout": {"shapes": [dict(self.CHANGE)], "annotations": [dict(self.CHANGE_LABEL), dict(self.TITLE)],
+                           "yaxis": {"domain": [0.0, 1.0]}}}
+
+    def test_time_band(self):
+        """time_band: TSP's year_band (colour, label "2023–2024" over 1 February) named, from y0 to the top; None without a year or outside the data; clipped to the data's x extent, the label then at the clipped right end; time_text"""
+        self.assertIsNone(tr.time_band(None, "2020-01-01 00:00:00", "2030-01-01 00:00:00"))
+        self.assertIsNone(tr.time_band(2023, None, None))
+        shape, label = tr.time_band(2023, "2020-01-01 00:00:00", "2030-01-01 00:00:00", 0.25)
+        tsp_shape, tsp_label = tr.year_band(2023)
+        self.assertEqual(shape, dict(tsp_shape, x0="2023-08-01 00:00:00", x1="2024-08-01 00:00:00", y0=0.25,
+                                     name=tr.BAND_NAME))
+        self.assertEqual(label, dict(tsp_label, name=tr.BAND_LABEL_NAME))
+        self.assertEqual((shape["fillcolor"], shape["y1"], shape["yref"], shape["layer"]),
+                         (tr.ACCENT_BAND, 1, "paper", "below"))
+        self.assertEqual((label["text"], label["x"], label["y"], label["yanchor"]), ("2023–2024", "2024-02-01", 1, "bottom"))
+        shape, label = tr.time_band(2023, "2023-10-14 00:00:00", "2024-03-10 12:00:00")
+        self.assertEqual((shape["x0"], shape["x1"], shape["y0"]), ("2023-10-14 00:00:00", "2024-03-10 12:00:00", 0.0))
+        self.assertEqual((label["x"], label["xanchor"]), ("2024-03-10 12:00:00", "right"))
+        self.assertIsNone(tr.time_band(2022, "2023-10-14 00:00:00", "2024-03-10 00:00:00"))
+        self.assertIsNone(tr.time_band(2024, "2023-10-14 00:00:00", "2024-08-01 00:00:00"))
+        self.assertEqual([tr.time_text(v) for v in ("2024-08-01", "2024-08-01T06:00:00", "2024-08-01 06:00:00.500")],
+                         ["2024-08-01 00:00:00", "2024-08-01 06:00:00", "2024-08-01 06:00:00"])
+
+    def test_merge(self):
+        """marks: the band replaces only the band (found by name, not index): the figure's other shapes and annotations stay as they are, the band first among the shapes, its label last among the annotations (the zoom's annotation indices do not move); the same year again: no change (no_update); no year: the band and its label go"""
+        fig, view = self.figure(), {"base": {"px": [300]}}
+        self.assertEqual(gt_timeseries.x_extent(fig), ("2023-01-01 00:00:00", "2025-06-30 00:00:00"))
+        out = gt_timeseries.marks(fig, view, None, None, 2023)
+        self.assertEqual([s["name"] for s in out["shapes"]], [tr.BAND_NAME, "logger-change"])
+        self.assertEqual(out["shapes"][1:], [self.CHANGE])
+        self.assertEqual(out["annotations"][:2], [self.CHANGE_LABEL, self.TITLE])
+        self.assertEqual(out["annotations"][2]["name"], tr.BAND_LABEL_NAME)
+        fig = apply_patch(fig, ts_patch(out))
+        self.assertIsNone(gt_timeseries.marks(fig, view, None, None, 2023))
+        out = gt_timeseries.marks(fig, view, None, None, 2024)
+        self.assertEqual(out["shapes"], [tr.time_band(2024, "2023-01-01 00:00:00", "2025-06-30 00:00:00")[0],
+                                         self.CHANGE])
+        self.assertEqual(out["annotations"][:2], [self.CHANGE_LABEL, self.TITLE])
+        self.assertEqual(out["annotations"][2]["text"], "2024–2025")
+        self.assertEqual(out["annotations"][2]["xanchor"], "right")         # clipped at 2025-06-30
+        fig = apply_patch(fig, ts_patch(out))
+        self.assertEqual(len(fig["layout"]["shapes"]), 2)
+        self.assertEqual(len(fig["layout"]["annotations"]), 3)
+        out = gt_timeseries.marks(fig, view, None, None, None)
+        self.assertEqual(out, {"shapes": [self.CHANGE], "annotations": [self.CHANGE_LABEL, self.TITLE]})
+        self.assertIsNone(gt_timeseries.marks(fig, None, None, None, 2023))        # no data drawn
+        self.assertIsNone(gt_timeseries.marks(fig, {"base": None}, None, None, 2023))
+        self.assertIsNone(gt_timeseries.marks(self.figure(), view, None, None, 2019))   # outside the data
+
+    def test_day_marker_keeps_band(self):
+        """the profile's day marker (now drawn by the same callback, gt_timeseries.MARKS_JS): v2's day marker of the day (clamped as profile.js), named; moving the day moves only the marker, the band stays; the profile's drawing no longer writes the time series' shapes"""
+        model = self.model()
+        self.open_trumpet(model, BH)
+        store = self.part(BH, gt_profile.NAME)["store"]
+        part = self.part(BH, gt_timeseries.NAME)
+        fig, view = part["figure"], part["view"]
+        year = self.trumpet_part(BH)["default"]
+        first, last = store["first"], store["first"] + store["n"] - 1
+        self.assertEqual(gt_profile.day_marker(None, store),
+                         dict(figures.day_marker(v2_profile.day_text(last)), name=gt_profile.MARKER_NAME))
+        self.assertEqual(gt_profile.day_marker(first - 10, store)["x0"], f"{v2_profile.day_text(first)} 00:00:00")
+        self.assertIsNone(gt_profile.day_marker(None, None))
+        drawn = with_marks(fig, view, None, store, year)
+        shapes = drawn["layout"]["shapes"]
+        self.assertEqual([s.get("name") for s in shapes[:2]], [tr.BAND_NAME, gt_profile.MARKER_NAME])
+        self.assertEqual(shapes[2:], fig["layout"].get("shapes") or [])       # the logger change lines
+        out = gt_timeseries.marks(drawn, view, first, store, year)
+        self.assertEqual(set(out), {"shapes"})                                  # the label is untouched
+        self.assertEqual(out["shapes"][0], shapes[0])                           # the band stays
+        self.assertEqual(out["shapes"][1], gt_profile.day_marker(first, store))
+        self.assertEqual(out["shapes"][2:], shapes[2:])
+        deps = self.http.get("/app/nuki/v3/_dash-dependencies").get_json()
+        profile_draw = [d for d in deps if '"card":"gt_profile","part":"graph"' in d["output"]]
+        self.assertEqual(len(profile_draw), 1)
+        self.assertNotIn('"card":"gt_timeseries"', profile_draw[0]["output"])
+        self.assertNotIn("out.concat", gt_profile.DRAW_JS)
+
+    def test_after_redraw(self):
+        """the band comes back after every redraw of the time series (the copy's figure has none): a load, a comparison pick (re-composition: the band then spans the ground row only, not the comparison row, and its label comes after the comparison row's title), Full mode (raw x), a Full zoom (which patches traces and row titles by index: still the row titles)"""
+        model = self.model()
+        self.open_trumpet(model, BH)
+        store = self.part(BH, gt_profile.NAME)["store"]
+        year = self.trumpet_part(BH)["default"]
+        fig, view, _ = self.drawn(BH, gt_timeseries.NAME)
+        self.assertFalse(any(s.get("name") == tr.BAND_NAME for s in fig["layout"].get("shapes") or []))
+        drawn = with_marks(fig, view, None, store, year)
+        band = drawn["layout"]["shapes"][0]
+        self.assertEqual(band["name"], tr.BAND_NAME)
+        self.assertEqual(band["y0"], 0.0)
+        lo, hi = gt_timeseries.x_extent(fig)
+        self.assertTrue(lo <= band["x0"] < band["x1"] <= hi)
+        self.pick(BH, gt_timeseries.NAME, [AIR], req=self.tab_requests[BH])
+        fig, view, picks = self.drawn(BH, gt_timeseries.NAME)
+        self.assertEqual(picks, [AIR])
+        self.assertFalse(any(s.get("name") == tr.BAND_NAME for s in fig["layout"].get("shapes") or []))
+        drawn = with_marks(fig, view, None, store, year)
+        band = drawn["layout"]["shapes"][0]
+        ground = fig["layout"]["yaxis"]["domain"]
+        self.assertGreater(ground[0], 0.1)
+        self.assertEqual((band["name"], band["y0"], band["y1"]), (tr.BAND_NAME, ground[0], 1))
+        names = [a.get("name") for a in drawn["layout"]["annotations"]]
+        self.assertEqual(names[-1], tr.BAND_LABEL_NAME)
+        self.assertLess(names.index("row:compare"), len(names) - 1)
+        for _title, _keys, i in view["rows"]:
+            self.assertTrue(names[i].startswith("row:"), names)
+        self.assertEqual(sum(s.get("name") == gt_profile.MARKER_NAME for s in drawn["layout"]["shapes"]), 1)
+        # Full: raw x; the zoom patch leaves the shapes and the label alone
+        self.open_trumpet(model, BH, period=TEKBOX_DAYS, mode="full")
+        store = self.part(BH, gt_profile.NAME)["store"]
+        part = self.part(BH, gt_timeseries.NAME)
+        fig, view = part["figure"], part["view"]
+        self.assertIn("T", fig["data"][0]["x"][0])
+        drawn = with_marks(fig, view, None, store, year)
+        lo, hi = gt_timeseries.x_extent(fig)
+        self.assertTrue(lo.startswith("2024-10-14"))
+        self.assertEqual((drawn["layout"]["shapes"][0]["x0"], drawn["layout"]["shapes"][0]["x1"]), (lo, hi))
+        r = self.zoom(BH, {"xaxis.range[0]": "2024-10-15 00:00:00", "xaxis.range[1]": "2024-10-16 00:00:00"}, view)
+        patch = r[sid({"card": gt_timeseries.NAME, "scope": BH, "part": "graph"})]["figure"]
+        self.assertFalse([op for op in patch["operations"] if op["location"][:2] == ["layout", "shapes"]])
+        zoomed = apply_patch(drawn, patch)
+        self.assertEqual(zoomed["layout"]["annotations"][-1], drawn["layout"]["annotations"][-1])
+        self.assertEqual(zoomed["layout"]["shapes"], drawn["layout"]["shapes"])
+        out = gt_timeseries.marks(zoomed, view, None, store, year)     # re-applied after the view patch
+        lo, hi = gt_timeseries.x_extent(zoomed)
+        self.assertTrue(lo >= "2024-10-15 00:00:00" and hi <= "2024-10-16 00:00:00", (lo, hi))
+        self.assertEqual((out["shapes"][0]["x0"], out["shapes"][0]["x1"]), (lo, hi))
+        self.assertEqual(out["shapes"][1:], zoomed["layout"]["shapes"][1:])
+
+    def test_clientside(self):
+        """the browser's twins: MARKS_JS (one writer of the marker and the band, names not indices, the Patch of the changed lists, no_update else), BAND_FN with year_band's style and the names, MARKER_FN with the marker's name"""
+        js = gt_timeseries.MARKS_JS
+        self.assertIn(trumpet.BAND_FN, js)
+        self.assertIn(gt_profile.MARKER_FN, js)
+        for name in (tr.BAND_NAME, tr.BAND_LABEL_NAME, gt_profile.MARKER_NAME):
+            self.assertIn(json.dumps(name), js)
+        self.assertIn('patch.assign(["layout", "shapes"], out.shapes)', js)
+        self.assertIn('patch.assign(["layout", "annotations"], out.annotations)', js)
+        self.assertIn("if (!out) { return dc.no_update; }", js)
+        self.assertNotRegex(js, r"shapes\[\d")                     # never by index
+        shape, label = tr.year_band(2000)
+        self.assertIn(json.dumps(shape), trumpet.BAND_FN)
+        self.assertIn(json.dumps(label), trumpet.BAND_FN)
+        self.assertIn('y + "\\u2013" + (y + 1)', trumpet.BAND_FN)
+        self.assertIn('label.xanchor = "right"', trumpet.BAND_FN)
+        self.assertIn('"-08-01 00:00:00"', trumpet.BAND_FN)
+
+    def test_registered(self):
+        """the marks callback: first Output the time series graph's figure (allow_duplicate, inside the tab content), Inputs its view store (every redraw sets it), the trumpet's year slider, the profile's day slider and store, State the graph's figure; prevent_initial_call"""
+        deps = self.http.get("/app/nuki/v3/_dash-dependencies").get_json()
+        cid = lambda card, part: json.dumps({"card": card, "part": part, "scope": ["MATCH"]}, separators=(",", ":"))  # noqa: E731
+        marks = [d for d in deps if d.get("clientside_function")
+                 and d["output"].startswith(cid("gt_timeseries", "graph") + ".figure@")
+                 and any(i["id"] == cid("trumpet", "year") for i in d["inputs"])]
+        self.assertEqual(len(marks), 1)
+        d = marks[0]
+        self.assertEqual([(i["id"], i["property"]) for i in d["inputs"]],
+                         [(cid("gt_timeseries", "view"), "data"), (cid("trumpet", "year"), "value"),
+                          (cid("gt_profile", "day"), "value"), (cid("gt_profile", "store"), "data")])
+        self.assertEqual([(s["id"], s["property"]) for s in d["state"]], [(cid("gt_timeseries", "graph"), "figure")])
+        self.assertTrue(d["prevent_initial_call"])
 
 
 if __name__ == "__main__":

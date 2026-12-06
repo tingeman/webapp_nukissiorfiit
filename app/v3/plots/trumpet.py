@@ -12,6 +12,14 @@ trumpet.py, f71f219, the version that webapp_grl_tsp's figures.py uses at 8fd8a7
     daily_data(selected)                           -> v2.trumpet.DailyData of Selected DailySeries
     trumpets(selected) / trumpets_from_payloads(payloads) -> v2.trumpet.all_trumpets() structure
 
+v3 only (PLAN_v3-trumpet.md T3): ``time_band(year, lo, hi, y0)``, the band of ``year_band``
+as the borehole time series card draws it (v3/cards/gt_timeseries.py, ``marks``): named
+(``BAND_NAME``, ``BAND_LABEL_NAME``: the card finds them by name, never by index), clipped to
+the x extent of the figure's data (``lo``, ``hi``), so that an autoranged x axis does not
+widen to the band (Plotly counts shapes and annotations in the autorange; webapp_grl_tsp's
+figure has a fixed range), from ``y0`` (paper: the bottom of the ground temperature rows) to
+the top. Its browser twin is ``v3.cards.trumpet.BAND_FN``.
+
 ``daily_data`` builds the trumpet input from daily ground temperatures already fetched
 (``api_client.ground_temperature`` of a DailyResult or of ``join.join``: the trumpet card's own
 /daily of the installation's record, v3/cards/trumpet.py); days recorded by two loggers of a
@@ -98,6 +106,42 @@ def year_band(year: int | None) -> tuple[dict, dict]:
     label = dict(text=f"{year}–{year + 1}", visible=True, x=f"{year + 1}-02-01", y=1,
                  xref="x", yref="paper", yanchor="bottom", showarrow=False,
                  font=dict(size=11, color=MUTED))
+    return shape, label
+
+
+# ---- the band in the v3 time series (v3 only, not in webapp_grl_tsp) ------------------------
+
+BAND_NAME = "trumpet-year"              # the band's shape in the borehole time series
+BAND_LABEL_NAME = "trumpet-year-label"  # its label (annotation)
+
+
+def time_text(value) -> str:
+    """A Plotly date ("2024-08-01", "2024-08-01T06:00:00", "2024-08-01 06:00:00.5") as
+    "YYYY-MM-DD HH:MM:SS", so that two of them compare as text."""
+    s = str(value).replace("T", " ")
+    if len(s) == 10:
+        s += " 00:00:00"
+    return s[:19]
+
+
+def time_band(year, lo: str | None, hi: str | None, y0: float = 0.0) -> tuple[dict, dict] | None:
+    """(shape, label) of hydrological year ``year`` in the v3 time series (see the module
+    docstring), or None: no year, no extent, or the year outside [``lo``, ``hi``]
+    (``time_text`` strings). The style is ``year_band``'s. A band cut by the extent is
+    labelled at its (cut) right end, right-aligned, so that the label stays over the data
+    too; a whole one as ``year_band`` (1 February, centred)."""
+    if year is None or lo is None or hi is None:
+        return None
+    y = int(year)
+    shape, label = year_band(y)
+    start, end = time_text(shape["x0"]), time_text(shape["x1"])
+    x0, x1 = max(start, lo), min(end, hi)
+    if x0 >= x1:
+        return None
+    shape = dict(shape, x0=x0, x1=x1, y0=y0, name=BAND_NAME)
+    label = dict(label, name=BAND_LABEL_NAME)
+    if (x0, x1) != (start, end):
+        label.update(x=x1, xanchor="right")
     return shape, label
 
 

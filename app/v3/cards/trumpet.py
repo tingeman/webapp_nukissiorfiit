@@ -122,9 +122,12 @@ default_year: the latest year complete in "means" mode, else the latest), "min",
 "note": None}, for every hydrological year with data and both modes (a few years x two modes
 x a few KB; the table cells are formatted here, so the browser only lays them out).
 
-For the year band in the time series (T3): the year shown is the slider's value
-(``card_id(NAME, scope, "year")``, inside the tab content, as the time series card), and the
-view store's "year" (outside it: it survives the time series' redraws and a revisit).
+The year band in the time series (PLAN_v3-trumpet.md T3): the slider's value
+(``card_id(NAME, scope, "year")``, inside the tab content, as the time series card) is the
+year shown, and it is None whenever the card shows no trumpet (loading, an error, no data:
+``COPY_JS``), so the band follows it alone. The time series card draws the band
+(``gt_timeseries.MARKS_JS``, an Input on this slider) with ``BAND_FN``, the browser twin of
+``v3.plots.trumpet.time_band`` (``year_band``'s style, named, clipped to the data).
 
 Requests per action: opening a borehole tab: one /daily request set over the record, after
 the tab's own; another logger choice or mast: one; anything else: none.
@@ -467,6 +470,27 @@ DRAW_JS = ("function (year, mode, drawn, tstore, req) {\n"
            f"                                  {json.dumps(texts.TRUMPET_TABLE_EMPTY)});\n"
            "  return [fig, label, table, {rev: tstore.rev, year: Number(year), mode: mode}];\n"
            "}")
+
+
+# ---- the year band in the time series (T3; drawn by gt_timeseries.MARKS_JS) --------------------
+
+_BAND_SHAPE, _BAND_LABEL = tr.year_band(2000)       # the style; x, text and names are set below
+
+# tr.time_band in JavaScript: [shape, label] or null
+BAND_FN = """function trumpetBand(year, lo, hi, y0) {
+  if (year === null || year === undefined || lo === null || hi === null) { return null; }
+  var y = Math.round(Number(year));
+  if (isNaN(y)) { return null; }
+  var start = y + "-08-01 00:00:00", end = (y + 1) + "-08-01 00:00:00";
+  var x0 = start > lo ? start : lo, x1 = end < hi ? end : hi;
+  if (x0 >= x1) { return null; }
+  var shape = Object.assign({}, %(shape)s, {x0: x0, x1: x1, y0: y0, name: %(name)s});
+  var label = Object.assign({}, %(label)s, {text: y + "\\u2013" + (y + 1), x: (y + 1) + "-02-01",
+                                            name: %(label_name)s});
+  if (x0 !== start || x1 !== end) { label.x = x1; label.xanchor = "right"; }
+  return [shape, label];
+}""" % {"shape": json.dumps(_BAND_SHAPE), "label": json.dumps(_BAND_LABEL),
+        "name": json.dumps(tr.BAND_NAME), "label_name": json.dumps(tr.BAND_LABEL_NAME)}
 
 
 def register(app, page) -> None:

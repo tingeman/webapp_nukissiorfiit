@@ -533,7 +533,8 @@ class CardsTest(BoreholeCase):
             self.assertIn(json.dumps(text), js)
         self.assertIn('kinds.indexOf("annual-max") >= 0', js)       # as profile.js decides
         deps = self.http.get(v3.URL_PREFIX + "_dash-dependencies").get_json()
-        draw = [d for d in deps if d.get("clientside_function") and '"part":"day"' in " ".join(i["id"] for i in d["inputs"])]
+        draw = [d for d in deps if d.get("clientside_function") and '"part":"day"' in " ".join(i["id"] for i in d["inputs"])
+                and d["output"].startswith('..{"card":"gt_profile"')]
         self.assertEqual(len(draw), 1)
         self.assertTrue(draw[0]["output"].startswith('..{"card":"gt_profile","part":"graph","scope":["MATCH"]}.figure'))
         self.assertTrue(draw[0]["output"].endswith('...{"card":"gt_profile","part":"table","scope":["MATCH"]}.children..'))
@@ -551,7 +552,7 @@ class CardsTest(BoreholeCase):
         self.assertNotIn(trumpet.NAME, self.stores["SIS2024-03"]["parts"])
 
     def test_registered(self):
-        """the cards are registered (tabs.MODULES) with their clientside drawing: copy from the tab store (time series, profile), the trumpet's gate on the tab store (to its load store) and copy from its own store, profile (v2's profile.js), trumpet year; v3 links profile.js"""
+        """the cards are registered (tabs.MODULES) with their clientside drawing: copy from the tab store (time series, profile), the trumpet's gate on the tab store (to its load store) and copy from its own store, profile (v2's profile.js), trumpet year, the time series' marks (day marker and year band); v3 links profile.js"""
         for name in (gt_timeseries.NAME, gt_profile.NAME, trumpet.NAME):
             self.assertIs(tabs.card(name), {"gt_timeseries": gt_timeseries, "gt_profile": gt_profile,
                                             "trumpet": trumpet}[name])
@@ -567,8 +568,13 @@ class CardsTest(BoreholeCase):
         own = [d["output"] for d, i in zip(clientside, inputs) if '"card":"trumpet-store"' in i]
         self.assertEqual(len(own), 1)                       # the trumpet's copy from its own store
         self.assertIn('"card":"trumpet","part":"drawn"', own[0])
-        self.assertEqual(sum('"part":"day"' in i for i in inputs), 1)     # the profile drawing
-        self.assertEqual(sum('"part":"year"' in i for i in inputs), 1)    # the trumpet year
+        # the profile drawing and the time series' marks (day marker, trumpet year band)
+        self.assertEqual(sum('"part":"day"' in i for i in inputs), 2)
+        # the trumpet year: its drawing and the time series' marks
+        self.assertEqual(sum('"part":"year"' in i for i in inputs), 2)
+        marks = [d["output"] for d, i in zip(clientside, inputs) if '"part":"day"' in i and '"part":"year"' in i]
+        self.assertEqual(len(marks), 1)
+        self.assertTrue(marks[0].startswith('{"card":"gt_timeseries","part":"graph","scope":["MATCH"]}.figure@'))
         body = self.http.get(v3.URL_PREFIX).get_data(as_text=True)
         self.assertRegex(body, r'src="/app/nuki/assets/profile\.js\?m=\d+"')
         self.assertIn("nuki.profile", gt_profile.DRAW_JS)

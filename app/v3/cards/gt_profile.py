@@ -13,8 +13,13 @@ Drawing (no request, not even to this server): a clientside callback copies the 
 the tab store into the slider, the note and the card's profile store; v2's clientside
 function ``dash_clientside.nuki.profile`` (app/v2/assets/profile.js, linked by
 ``v3.create_app``; it also defines the slider tooltip's ``dccFunctions.nukiDay``) draws the
-day's profile and patches the time series card's shapes (the day marker plus the logger
-change lines), so this card expects the gt_timeseries card in the same tab.
+day's profile and its label. Its third result, v2's patch of the time series' shapes (the
+day marker plus the logger change lines), is not used here (PLAN_v3-trumpet.md T3): the time
+series card draws the day marker itself, with the trumpet's year band, in one callback
+(``gt_timeseries.MARKS_JS``, Inputs this card's "day" slider and "store"), so the two never
+overwrite each other. ``MARKER_FN`` is the marker as profile.js places it (the store's
+``draw.marker`` over the day, clamped to the store's days as profile.js), named
+``MARKER_NAME``; ``day_marker`` is its Python reference.
 
 The copy runs once per load (``data.copy_js(..., once=...)``: the tab store's "rev" drawn is
 kept in the card's "drawn" store), so a comparison pick, which patches the tab store, does
@@ -49,10 +54,11 @@ from v2 import texts as v2_texts
 
 from .. import texts
 from ..plots import profile, square_style
-from . import TabContext, card_id, data, gt_timeseries, values
+from . import TabContext, card_id, data, values
 
 NAME = "gt_profile"
 NEEDS_DAILY = True
+MARKER_NAME = "profile-day"         # the day marker's shape in the time series (gt_timeseries.marks)
 
 
 def layout(scope: str, tab: TabContext | None = None):
@@ -182,12 +188,37 @@ VALUES_FN = """function profileValues(dayValue, envelope, store) {
 DRAW_JS = ("function (day, envelope, store) {\n"
            "  var dc = window.dash_clientside;\n"
            "  if (!store || !dc.nuki || !dc.nuki.profile) {\n"
-           "    return [dc.no_update, dc.no_update, dc.no_update, dc.no_update];\n"
+           "    return [dc.no_update, dc.no_update, dc.no_update];\n"
            "  }\n"
-           "  var out = dc.nuki.profile(day, envelope, store);\n"
+           "  var out = dc.nuki.profile(day, envelope, store);     // [figure, label, (unused) shapes]\n"
            "  var table = (" + VALUES_FN + ")(day, envelope, store);\n"
-           "  return out.concat([table === null ? dc.no_update : table]);\n"
+           "  return [out[0], out[1], table === null ? dc.no_update : table];\n"
            "}").replace("valuesTable(", "(" + values.TABLE_FN + ")(")
+
+
+# ---- the day marker in the time series (drawn by gt_timeseries.MARKS_JS) ----------------------
+
+def day_marker(day, store) -> dict | None:
+    """The day marker of the slider's ``day`` (None: the last day; clamped to the store's
+    days, as profile.js) on the time series: the store's ``draw.marker`` over that UTC day,
+    named MARKER_NAME; None without a profile. ``MARKER_FN``'s Python reference."""
+    if not store or not store.get("keys") or not store.get("draw"):
+        return None
+    first, last = store["first"], store["first"] + store["n"] - 1
+    d = last if day is None else min(max(round(float(day)), first), last)
+    return dict(store["draw"]["marker"], x0=f"{v2_profile.day_text(d)} 00:00:00",
+                x1=f"{v2_profile.day_text(d + 1)} 00:00:00", name=MARKER_NAME)
+
+
+MARKER_FN = """function profileMarker(dayValue, store) {
+  if (!store || !store.keys || !store.keys.length || !store.draw) { return null; }
+  var last = store.first + store.n - 1;
+  var day = (dayValue === null || dayValue === undefined || isNaN(dayValue)) ? last : Math.round(Number(dayValue));
+  day = Math.min(Math.max(day, store.first), last);
+  var iso = function (d) { return new Date(d * 86400000).toISOString().slice(0, 10); };
+  return Object.assign({}, store.draw.marker, {x0: iso(day) + " 00:00:00", x1: iso(day + 1) + " 00:00:00",
+                                               name: %s});
+}""" % json.dumps(MARKER_NAME)
 
 
 def register(app, page) -> None:
@@ -205,13 +236,12 @@ def register(app, page) -> None:
         State(data.request_id(MATCH), "data"),
         State(card_id(NAME, MATCH, "drawn"), "data"),
     )
-    # v2's drawing (assets/profile.js): the profile of the day, its label, the day marker on
-    # the time series card; then the values of the day ("Show values")
+    # v2's drawing (assets/profile.js): the profile of the day and its label (the day marker
+    # on the time series: gt_timeseries.MARKS_JS); then the values of the day ("Show values")
     app.clientside_callback(
         DRAW_JS,
         Output(card_id(NAME, MATCH, "graph"), "figure"),
         Output(card_id(NAME, MATCH, "label"), "children"),
-        Output(card_id(gt_timeseries.NAME, MATCH, "graph"), "figure", allow_duplicate=True),
         Output(card_id(NAME, MATCH, "table"), "children"),
         Input(card_id(NAME, MATCH, "day"), "value"),
         Input(card_id(NAME, MATCH, "envelope"), "value"),
