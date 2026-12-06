@@ -11,8 +11,8 @@ Outside the tab content (``v3.layout.tab_stores``, made anew for each station mo
 outlive a switch of tabs):
 
     store_id(scope)  {"card": "tab-store", ...}  the tab's data: None, or {"key", "rev" (a new
-                     id per load: cards that keep a user setting, the profile day and the
-                     trumpet year, redraw only for a new load, not for a pick's patch),
+                     id per load: a card that keeps a user setting, the profile day, redraws
+                     only for a new load, not for a pick's patch),
                      "fetch", "mode", "parts": {card name: that card's part}, "error"}
     key_id(scope)    {"card": "tab-key", ...}    small: {"key" (None after an error), "window"
                      (the zoom, for the Daily/Full switch), "loaded_window", "message",
@@ -82,8 +82,8 @@ are made). State: the key store only (the data store is never sent to the server
 - else: ``FETCHERS[request["fetch"]](client, req, need_daily)`` -> ``Loaded``, then each card
   module of the tab that has ``store_part(loaded) -> dict`` (JSON) gives its part; the store
   becomes {"key", "parts", ...}, the key store the new key and status. ``need_daily``: some
-  card of the tab has ``NEEDS_DAILY = True`` (profile, trumpet): in Full mode the fetcher
-  then also fetches the daily aggregates of the loaded range (as v2 does for its profile).
+  card of the tab has ``NEEDS_DAILY = True`` (the profile): in Full mode the fetcher then
+  also fetches the daily aggregates of the loaded range (as v2 does for its profile).
 - ApiError: the alert (``str(e)``), the heading names the problem; the store gets the key
   with no parts (the cards show their empty state) and the key store key None, so the next
   visit tries again. Any other exception (also while building the status): logged,
@@ -132,7 +132,10 @@ Requests per action (borehole tab, installation fetcher):
 - open a tab, Full: /raw for at most one year without ``installation=`` (one request with
   raw_chunk_years=1 for a single logger; All loggers: one per logger of the installation
   whose period overlaps that year), then /daily (``installation=``) for the same days
-  (profile and trumpet)
+  (the profile)
+- then, once the tab's load has landed, the trumpet card's own /daily of the installation's
+  whole record (v3/cards/trumpet.py: once per logger choice; none for a period, Daily/Full,
+  zoom or pick change, nor on a revisit)
 - back to a tab with the same controls: none
 - Full zoom or pan: /raw for the visible window (as Full: one request for a single logger,
   one per overlapping logger of the installation for All loggers); Daily zoom: none
@@ -830,7 +833,7 @@ def copy_js(card: str, body: str, once: int = 0) -> str:
     ``dc`` = window.dash_clientside.
 
     ``once`` (the number of outputs of ``body``): a card that keeps a user setting (the
-    profile day, the trumpet year) draws each load once. The function then takes a third
+    profile day) draws each load once. The function then takes a third
     argument, State of the card's "drawn" store, and returns one more output, that store:
     the store's "rev" it drew. A store change with the same rev (a pick's patch of the tab
     store) returns no_update everywhere."""

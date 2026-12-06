@@ -8,8 +8,10 @@ Component ids (string ids are the page's; the cards' ids are dicts, see v3/cards
     masts            dcc.Store: the mast list, a mast with its "loggers" once chosen (as v2)
     model            dcc.Store: the chosen mast's station model (api_client.station_model)
     tab-stores       holds three dcc.Stores per tab, ids tabs.store_id(scope),
-                     tabs.key_id(scope) and cards.data.load_id(scope), made anew for each
-                     station model (the per-tab data cache, v3/cards/data.py)
+                     tabs.key_id(scope) and cards.data.load_id(scope), plus the stores of
+                     cards with their own data (a borehole tab: the trumpet's three,
+                     v3/cards/trumpet.py), made anew for each station model (the per-tab
+                     data cache, v3/cards/data.py)
     tab-stores-rev   dcc.Store: set with tab-stores (the station), so the tab content is
                      built after the new stores exist
     banner           the "under construction" note (v2's, shared), with a link to the v2 page
@@ -98,12 +100,20 @@ def tab_content(model, scope, logger_value, status=None):
 
 
 def tab_stores(model):
-    """Three empty stores per tab of the station model: its data store (tabs.store_id), its
-    key store (tabs.key_id) and its load store (data.load_id), see v3/cards/data.py."""
-    return [store for it in tabs.tab_items(model, None)
-            for store in (dcc.Store(id=tabs.store_id(it["scope"]), data=None),
-                          dcc.Store(id=tabs.key_id(it["scope"]), data=None),
-                          dcc.Store(id=data.load_id(it["scope"]), data=None))]
+    """The empty stores of each tab of the station model: its data store (tabs.store_id), its
+    key store (tabs.key_id) and its load store (data.load_id), see v3/cards/data.py; then
+    those of its cards that have stores of their own (``tab_stores(scope)`` of the card
+    module: the trumpet's, v3/cards/trumpet.py)."""
+    out = []
+    for it in tabs.tab_items(model, None):
+        scope = it["scope"]
+        out += [dcc.Store(id=tabs.store_id(scope), data=None), dcc.Store(id=tabs.key_id(scope), data=None),
+                dcc.Store(id=data.load_id(scope), data=None)]
+        for name in tabs.card_names(scope, (it["installation"] or {}).get("kind")):
+            module = tabs.card(name)
+            if hasattr(module, "tab_stores"):
+                out += module.tab_stores(scope)
+    return out
 
 
 def build(current_url: str):

@@ -436,7 +436,7 @@ class RaceTest(CompareCase):
         self.assertEqual(data.stored_picks(self.key_state[BH]), [])
 
     def test_profile_and_trumpet_keep_setting(self):
-        """a pick patches the tab store without a new load id ("rev"), so the profile and trumpet copies (drawn once per load) keep the day and the year"""
+        """a pick patches the tab store without a new load id ("rev"), so the profile copy (drawn once per load) keeps the day; the trumpet draws from its own store (a pick does not change it), once per trumpet load, so it keeps the year"""
         model = self.model()
         self.open(model, BH)
         rev = self.stores[BH]["rev"]
@@ -448,10 +448,9 @@ class RaceTest(CompareCase):
         self.open(model, BH, period=TEKBOX_DAYS)
         self.assertNotEqual(self.stores[BH]["rev"], rev)
         deps = self.http.get("/app/nuki/v3/_dash-dependencies").get_json()
-        for card in ("gt_profile", "trumpet"):
-            copy_ = next(d for d in deps if d.get("clientside_function") and '"card":"tab-store"' in
-                         " ".join(i["id"] for i in d["inputs"]) and f'"card":"{card}"' in d["output"])
-            self.assertIn(f'"card":"{card}","part":"drawn"', copy_["output"])
+        for card, store in (("gt_profile", "tab-store"), ("trumpet", "trumpet-store")):
+            copy_ = next(d for d in deps if d.get("clientside_function") and f'"card":"{store}"' in
+                         " ".join(i["id"] for i in d["inputs"]) and f'"card":"{card}","part":"drawn"' in d["output"])
             self.assertIn({"id": f'{{"card":"{card}","part":"drawn","scope":["MATCH"]}}', "property": "data"},
                           copy_["state"])
         self.assertIn("rev === drawn", data.copy_js("x", "return [1];", once=1))

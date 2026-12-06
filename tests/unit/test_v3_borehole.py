@@ -13,7 +13,6 @@ import time
 import unittest
 from unittest import mock
 
-import numpy as np
 from dash import no_update
 from flask import Flask
 
@@ -45,6 +44,11 @@ class BoreholeCase(ApiTestCase):
         self.http = self.dash.server.test_client()
         self.key_state = {}         # scope -> the key store's data (as the browser keeps it)
         self.stores = {}            # scope -> the data store's data
+        self.tab_requests = {}      # scope -> the tab's request (the request store, as shown)
+        self.trumpet_keys = {}      # scope -> the trumpet key store's data
+        self.trumpet_stores = {}    # scope -> the trumpet store's data
+        self.trumpet_made = []      # the measurement requests (params) made by the trumpet's loader
+        self.station_model = None   # the page's "model" store (set by model())
 
     # ---- the browser's part ----
 
@@ -74,7 +78,8 @@ class BoreholeCase(ApiTestCase):
         r = self.post("fill_mast", [("masts", "data"), ("model", "data"), ("logger", "options"), ("logger", "value"),
                                     ("masts-message", "children")],
                       [("mast", "value", M9)], state=[("masts", "data", masts)])
-        return r["model"]["data"]
+        self.station_model = r["model"]["data"]     # the page's "model" store
+        return self.station_model
 
     def show(self, model, scope, logger=ALL_M9, period=PERIOD, mode="daily"):
         return self.post("show_tab", [("tab-content", "children")],
@@ -129,7 +134,66 @@ class BoreholeCase(ApiTestCase):
         """Show a tab and run its loader (as the browser does). Returns (request, response)."""
         req = self.request_of(self.show(model, scope, logger, period, mode), scope)
         self.assertIsNotNone(req)
+        self.tab_requests[scope] = req
         return req, self.load(req, scope)
+
+    # ---- the trumpet card's own load (v3/cards/trumpet.py) ----
+
+    def _trumpet_gate(self, scope, status, go, key):
+        if key is not no_update:
+            self.trumpet_keys[scope] = key
+        return status, (None if go is no_update else go)
+
+    def trumpet_gate(self, scope, now_ms=None):
+        """The trumpet's gate on a change of the tab store (trumpet.GATE_JS, here its Python
+        reference trumpet.gate), with the tab store as it is now; keeps the trumpet key
+        store's new data. Returns (status, the trumpet request it passes to the loader or None)."""
+        return self._trumpet_gate(scope, *trumpet.gate(
+            self.stores.get(scope), self.station_model, self.trumpet_keys.get(scope),
+            time.time() * 1000 if now_ms is None else now_ms))
+
+    def trumpet_revisit(self, scope, req, now_ms=None):
+        """The trumpet's gate on a new tab content (trumpet.REVISIT_JS: Input the request
+        store; Python reference trumpet.revisit). Returns (status, request or None)."""
+        return self._trumpet_gate(scope, *trumpet.revisit(
+            req, self.stores.get(scope), self.station_model, self.trumpet_keys.get(scope),
+            time.time() * 1000 if now_ms is None else now_ms))
+
+    def run_trumpet(self, go, scope):
+        """The trumpet loader's callback (Input the trumpet load store); keeps the stores and
+        the measurement requests it made (``trumpet_made``)."""
+        outs = [(trumpet.store_id(scope), "data"), (trumpet.key_id(scope), "data")]
+        n = len(self.server.requests)
+        r = self.post("load_trumpet", outs, [(trumpet.load_id(scope), "data", go)])
+        self.trumpet_made += [p for path, p in self.server.requests[n:] if "/measurements/" in path]
+        store = r.get(sid(trumpet.store_id(scope)), {}).get("data")
+        if store is not None:
+            self.trumpet_stores[scope] = store
+        key = r.get(sid(trumpet.key_id(scope)), {}).get("data")
+        if key is not None:
+            self.trumpet_keys[scope] = key
+        return r
+
+    def open_trumpet(self, model, scope, logger=ALL_M9, period=PERIOD, mode="daily"):
+        """Show a tab as the browser does, with the trumpet: the new content's request runs the
+        revisit gate (and the trumpet loader if it passes), then the tab's gate and loader;
+        when the tab store changed, the trumpet's gate (and loader). Returns (request, the
+        status of the last trumpet gate)."""
+        req = self.request_of(self.show(model, scope, logger, period, mode), scope)
+        self.assertIsNotNone(req)
+        self.tab_requests[scope] = req
+        status, go = self.trumpet_revisit(scope, req)
+        if go is not None:
+            self.run_trumpet(go, scope)
+        r = self.load(req, scope)
+        if sid(data.store_id(scope)) in r:
+            status, go = self.trumpet_gate(scope)
+            if go is not None:
+                self.run_trumpet(go, scope)
+        return req, status
+
+    def trumpet_part(self, scope):
+        return self.trumpet_stores[scope]["part"]
 
     def zoom(self, scope, relayout, view):
         cid = lambda part: {"card": gt_timeseries.NAME, "scope": scope, "part": part}  # noqa: E731
@@ -286,7 +350,7 @@ class LoadTest(BoreholeCase):
         self.assertEqual(self.measurements(), [])
 
     def test_daily_requests_only(self):
-        """Daily: one /daily request set for the period, no /raw; profile and trumpet need nothing more"""
+        """Daily: one /daily request set for the period, no /raw; the profile needs nothing more (the trumpet's own request: test_v3_trumpet)"""
         model = self.model()
         self.open(model, "SIS2024-03")
         self.assertEqual(self.measurements("raw"), [])
@@ -318,12 +382,12 @@ class LoadTest(BoreholeCase):
         self.assertIn(texts.TAB_NO_DATA.format(start="2025-01-01", end="2025-01-31"), msg)
         self.assertIsNone(self.part("SIS2024-03", gt_timeseries.NAME)["view"])
         self.assertTrue(self.part("SIS2024-03", gt_profile.NAME)["setup"]["hidden"])
-        self.assertEqual(self.part("SIS2024-03", trumpet.NAME)["note"], texts.TRUMPET_NO_DATA)
+        self.assertNotIn(trumpet.NAME, self.stores["SIS2024-03"]["parts"])     # its own data
 
 
 class FullTest(BoreholeCase):
     def test_full_requests(self):
-        """Full: /raw of the borehole's logger for the period (at most a year; v2's request, no installation=), then /daily (installation=) of the same days for profile and trumpet"""
+        """Full: /raw of the borehole's logger for the period (at most a year; v2's request, no installation=), then /daily (installation=) of the same days for the profile"""
         model = self.model()
         self.open(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full")
         kinds = [path.rsplit("/", 1)[-1] for path, _ in self.server.requests if "/measurements/" in path]
@@ -407,7 +471,7 @@ class CardsTest(BoreholeCase):
                          (store["first"], store["first"] + store["n"] - 1, store["first"] + store["n"] - 1))
 
     def test_profile_full_error(self):
-        """Full: a failed /daily for the profile: the time series is shown, profile and trumpet say why"""
+        """Full: a failed /daily for the profile: the time series is shown, the profile says why (the trumpet has its own data)"""
         model = self.model()
         req = self.request_of(self.show(model, "SIS2024-03", period=TEKBOX_DAYS, mode="full"), "SIS2024-03")
         with mock.patch.object(self.client, "installation_daily",
@@ -416,43 +480,10 @@ class CardsTest(BoreholeCase):
         self.assertIsNotNone(self.part("SIS2024-03", gt_timeseries.NAME)["view"])
         self.assertEqual(self.part("SIS2024-03", gt_profile.NAME)["setup"]["note"],
                          v2_texts.PROFILE_ERROR.format(reason=v2_texts.API_INVALID))
-        self.assertEqual(self.part("SIS2024-03", trumpet.NAME)["note"],
-                         texts.TRUMPET_ERROR.format(reason=v2_texts.API_INVALID))
-
-    def test_trumpet_no_year(self):
-        """the trumpet card without a whole hydrological year in the data: a note, no figures, no request of its own"""
-        model = self.model()
-        self.open(model, "SIS2024-03")
-        part = self.part("SIS2024-03", trumpet.NAME)
-        self.assertNotIn("figures", part)
-        self.assertEqual(part["note"], texts.TRUMPET_NO_YEAR.format(start=PERIOD[0], end=PERIOD[1]))
-
-    def test_trumpet_figures(self):
-        """the trumpet card: years wholly in the period, the default the last complete one, one figure per year"""
-        days = np.arange(np.datetime64("2023-08-01"), np.datetime64("2025-10-01"))
-        selected = []
-        for n, z in enumerate((-0.5, -1.0, -2.0)):
-            t = np.arange(len(days))
-            mean = -2.0 - n + (3.0 - n) * np.sin(2 * np.pi * t / 365.0)
-            s = api_client.DailySeries({"key": f"k{n}", "timeseries_name": "GroundTemperature", "relative_z": z,
-                                        "unit": "C"}, days, mean, mean - 0.2, mean + 0.2, np.full(len(days), 8))
-            selected.append((f"k{n}", s))
-        req = data.Request(data={}, scope="B1", station="S", label="Borehole B1", logger_value="all:M", logger=None,
-                           start=dt.date(2023, 8, 1), end=dt.date(2025, 9, 30), mode="daily", cards=[], devices=[])
-        loaded = data.Loaded(req=req, mode="daily", series=dict(selected), changes=[], loggers=[],
-                             shown=(None, None), home=(None, None), period=(None, None), daily=dict(selected),
-                             daily_range=(req.start, req.end))
-        part = trumpet.store_part(loaded)
-        self.assertEqual([o["value"] for o in part["options"]], [2023, 2024])
-        self.assertEqual(part["default"], 2024)
-        self.assertEqual(set(part["figures"]), {"2023", "2024"})
-        fig = part["figures"]["2024"]
-        self.assertEqual([t["name"] for t in fig["data"]], ["Maximum", "Minimum", "Average"])
-        self.assertIn("B1", fig["layout"]["legend"]["title"]["text"])
-        self.assertEqual(trumpet.whole_years([2023, 2024], dt.date(2023, 8, 2), dt.date(2025, 7, 31)), [2024])
+        self.assertNotIn(trumpet.NAME, self.stores["SIS2024-03"]["parts"])
 
     def test_registered(self):
-        """the cards are registered (tabs.MODULES) with their clientside drawing: copy from the tab store, profile (v2's profile.js), trumpet year; v3 links profile.js"""
+        """the cards are registered (tabs.MODULES) with their clientside drawing: copy from the tab store (time series, profile), the trumpet's gate on the tab store (to its load store) and copy from its own store, profile (v2's profile.js), trumpet year; v3 links profile.js"""
         for name in (gt_timeseries.NAME, gt_profile.NAME, trumpet.NAME):
             self.assertIs(tabs.card(name), {"gt_timeseries": gt_timeseries, "gt_profile": gt_profile,
                                             "trumpet": trumpet}[name])
@@ -460,8 +491,14 @@ class CardsTest(BoreholeCase):
         clientside = [d for d in deps if d.get("clientside_function")]
         inputs = [" ".join(i["id"] for i in d["inputs"]) for d in clientside]
         copies = [d["output"] for d, i in zip(clientside, inputs) if "tab-store" in i]
-        self.assertEqual(sum(any(f'"card":"{n}"' in out for n in ("gt_timeseries", "gt_profile", "trumpet"))
-                             for out in copies), 3)        # the three copies of the borehole cards
+        self.assertEqual(sum(any(f'"card":"{n}"' in out for n in ("gt_timeseries", "gt_profile"))
+                             for out in copies), 2)        # the copies of time series and profile
+        gates = [d["output"] for d, i in zip(clientside, inputs) if '"card":"tab-store"' in i
+                 and '"card":"trumpet-load"' in d["output"]]
+        self.assertEqual(len(gates), 1)                     # the trumpet's gate: tab store -> its load store
+        own = [d["output"] for d, i in zip(clientside, inputs) if '"card":"trumpet-store"' in i]
+        self.assertEqual(len(own), 1)                       # the trumpet's copy from its own store
+        self.assertIn('"card":"trumpet","part":"drawn"', own[0])
         self.assertEqual(sum('"part":"day"' in i for i in inputs), 1)     # the profile drawing
         self.assertEqual(sum('"part":"year"' in i for i in inputs), 1)    # the trumpet year
         body = self.http.get(v3.URL_PREFIX).get_data(as_text=True)

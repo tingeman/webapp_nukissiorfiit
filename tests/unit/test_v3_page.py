@@ -22,7 +22,7 @@ import v3  # noqa: E402
 from v2 import api_client  # noqa: E402
 from v2.api_client import Client  # noqa: E402
 from v3 import callbacks, tabs, texts  # noqa: E402
-from v3.cards import data  # noqa: E402
+from v3.cards import data, trumpet  # noqa: E402
 
 M9 = "NUKI-SIS-M9"
 MAST_M9 = "NUKI-SIS-M9-MAST"
@@ -379,12 +379,14 @@ class TabsTest(V3PageCase):
         self.assertEqual(self.show(None, None, None), texts.TABS_EMPTY)
 
     def test_stores(self):
-        """one empty data store, key store and load store per tab, with the dict ids {"card": "tab-store" / "tab-key" / "tab-load", "scope": ...}"""
+        """one empty data store, key store and load store per tab, with the dict ids {"card": "tab-store" / "tab-key" / "tab-load", "scope": ...}; a borehole tab also the trumpet's three ("trumpet-store" / "trumpet-key" / "trumpet-load")"""
         r = self.call([("tab-stores", "children"), ("tab-stores-rev", "data")], [("model", "data", self.model())])
         stores = r["tab-stores"]["children"]
+        tab = (tabs.store_id, tabs.key_id, data.load_id)
+        bh = tab + (trumpet.store_id, trumpet.key_id, trumpet.load_id)
         self.assertEqual([s["props"]["id"] for s in stores],
-                         [f(s) for s in ("SIS2024-03", "SIS2026-02", MAST_M9, tabs.DEVICES)
-                          for f in (tabs.store_id, tabs.key_id, data.load_id)])
+                         [f(s) for s, fs in (("SIS2024-03", bh), ("SIS2026-02", bh), (MAST_M9, tab),
+                                             (tabs.DEVICES, tab)) for f in fs])
         self.assertEqual(r["tab-stores-rev"]["data"], M9)
         self.assertTrue(all(s["type"] == "Store" and s["props"].get("data") is None for s in stores))
         self.assertEqual(tabs.cache_key("SIS2024-03", ALL_M9, "2024-10-14", "2026-09-23", "daily"),

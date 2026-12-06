@@ -54,18 +54,15 @@ CARD_LOADING = "Loading the data…"      # a card while its tab's data is being
 # ---- tab data (v3/cards/data.py) -----------------------------------------------------------------
 TAB_NO_DATA = "No data at this installation between {start} and {end}."
 # Full: the kind of the extra /daily request in the info line (v2: INFO_KIND_PROFILE)
-INFO_KIND_DAILY = "daily, for the profile and the trumpet plot"
+INFO_KIND_DAILY = "daily, for the profile"
 
 # ---- borehole cards (T5) ----------------------------------------------------------------------
 GT_NO_DATA = "No ground temperature data at this installation in the chosen period."
 PROFILE_NO_GROUND = ("No ground temperature data at this installation in the chosen period, so "
                      "there is no profile.")
 TRUMPET_YEAR = "Hydrological year (1 August to 31 July)"
-TRUMPET_NO_DATA = ("No ground temperature data at this installation in the chosen period, so "
+TRUMPET_NO_DATA = ("No ground temperature data at this installation from the selected logger(s), so "
                    "there is no trumpet plot.")
-TRUMPET_NO_YEAR = ("The trumpet plot needs a whole hydrological year (1 August to 31 July) of "
-                   "daily data; the data loaded runs from {start} to {end}. Choose a longer "
-                   "period (in Daily mode: Full loads at most one year).")
 TRUMPET_ERROR = "The daily data for the trumpet plot could not be loaded. {reason}"
 
 # ---- generic line card (T6: mast and any other installation kind) -----------------------------

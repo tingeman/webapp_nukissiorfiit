@@ -12,11 +12,11 @@ trumpet.py, f71f219, the version that webapp_grl_tsp's figures.py uses at 8fd8a7
     daily_data(selected)                           -> v2.trumpet.DailyData of Selected DailySeries
     trumpets(selected) / trumpets_from_payloads(payloads) -> v2.trumpet.all_trumpets() structure
 
-``daily_data`` builds the trumpet input from the tab's already fetched daily ground
-temperatures (``api_client.ground_temperature`` of a DailyResult or of ``join.join``), so the
-trumpet card needs no extra request; days recorded by two loggers of a joined series are merged
-(counts summed, mean weighted by count, min of the mins, max of the maxes), as
-``trumpet.parse_daily`` merges chunks.
+``daily_data`` builds the trumpet input from daily ground temperatures already fetched
+(``api_client.ground_temperature`` of a DailyResult or of ``join.join``: the trumpet card's own
+/daily of the installation's record, v3/cards/trumpet.py); days recorded by two loggers of a
+joined series are merged (counts summed, mean weighted by count, min of the mins, max of the
+maxes), as ``trumpet.parse_daily`` merges chunks.
 """
 from __future__ import annotations
 

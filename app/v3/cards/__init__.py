@@ -59,8 +59,12 @@ part. A card that draws from the tab's data adds to the interface above:
         model series item is one of the card's own series (left out of the options). The
         tab's request then carries the comparison items (``data.request(compare=...)``).
     NEEDS_DAILY: bool                            (optional, default False)
-        The card needs daily data also in Full mode (profile, trumpet): the fetcher then adds
+        The card needs daily data also in Full mode (the profile): the fetcher then adds
         one /daily request set for the loaded range.
+    tab_stores(scope) -> list of dcc.Store        (optional)
+        A card with data of its own (the trumpet: the installation's whole record, fetched
+        after the tab's load, ``v3.cards.trumpet``): its stores outside the tab content, made
+        with the tab's stores (``v3.layout.tab_stores``), so they outlive a switch of tabs.
 
 Only the active tab's content exists (lazy loading), so only the active tab fetches.
 

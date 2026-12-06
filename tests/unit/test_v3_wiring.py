@@ -20,7 +20,7 @@ from test_v3_page import ALL_M9, components  # noqa: E402
 
 import v3  # noqa: E402
 from v3 import tabs  # noqa: E402
-from v3.cards import data  # noqa: E402
+from v3.cards import data, trumpet  # noqa: E402
 
 
 def _key(i) -> str:
@@ -117,6 +117,28 @@ class WiringTest(BoreholeCase):
                         problems.append(f"{label}: {d['output'][:90]} via {comp}: missing {missing}")
         self.assertEqual(sorted(set(problems)), [], "\n".join(sorted(set(problems))))
 
+    def resolve_change(self, comp: dict, universe: set) -> list:
+        """The callbacks the renderer runs when a prop of the existing component ``comp``
+        changes (``getCallbacksByInput``: MATCH resolved from the changed id, then from the
+        first single Output, which must exist, else the callback is not run): [(dependency,
+        missing Inputs/States/Outputs)]."""
+        out = []
+        for d in self.deps():
+            outs = _outputs(d["output"])
+            ins = [_dep(i) for i in d["inputs"]]
+            states = [_dep(x) for x in d.get("state") or []]
+            for pattern, _ in ins:
+                vals = _match_vals(pattern, comp)
+                if vals is None:
+                    continue
+                first = next(o for o, _ in outs if not _is_multi(o))
+                if _key(_instance(first, vals)) not in universe:
+                    continue
+                missing = [_instance(x, vals) for x, _ in ins + states + outs
+                           if not _is_multi(x) and _key(_instance(x, vals)) not in universe]
+                out.append((d, missing))
+        return out
+
     def test_every_tab_wiring(self):
         """every tab of Mast 9 (each installation and Recording devices): each pattern-matching callback that its content or the tab stores resolve finds all its MATCH Inputs, States and Outputs (no ReferenceError in the browser)"""
         model = self.model()
@@ -132,6 +154,51 @@ class WiringTest(BoreholeCase):
             content = self.ids(self.show(model, scope))
             self.assertIn(_key(data.request_id(scope)), content, scope)
             self.check_chunk(content, page | stores | content, scope)
+
+    def test_trumpet_wiring(self):
+        """the trumpet's own stores: made with the tab stores, for the borehole tabs only; a change of a borehole's tab store runs the trumpet's gate and a change of its load store the trumpet's loader, with all their parts, whatever tab is shown; a change of its trumpet store runs the copy only while that borehole is shown; a new borehole content runs the revisit gate"""
+        model = self.model()
+        page = self.ids(json.loads(self.http.get(v3.URL_PREFIX + "_dash-layout").get_data(as_text=True)))
+        r = self.post("make_stores", [("tab-stores", "children"), ("tab-stores-rev", "data")],
+                      [("model", "data", model)])
+        stores = self.ids(r["tab-stores"]["children"])
+        items = tabs.tab_items(model, ALL_M9)
+        boreholes = [it["scope"] for it in items if (it["installation"] or {}).get("kind") == "borehole"]
+        self.assertEqual(boreholes, ["SIS2024-03", "SIS2026-02"])
+        for it in items:
+            own = {_key(f(it["scope"])) for f in (trumpet.store_id, trumpet.key_id, trumpet.load_id)}
+            self.assertEqual(own & stores, own if it["scope"] in boreholes else set(), it["scope"])
+
+        def trumpet_runs(comp, universe):
+            """{"gate" / "revisit" / "loader" / "copy": missing parts} of the trumpet callbacks
+            run for a change of ``comp``."""
+            out = {}
+            for d, missing in self.resolve_change(comp, universe):
+                ident = d["output"] + " " + " ".join(i["id"] for i in d["inputs"])
+                if '"card":"trumpet' not in ident:
+                    continue
+                if '"card":"trumpet-load"' in d["output"]:
+                    name = "revisit" if '"card":"tab-request"' in ident else "gate"
+                else:
+                    name = "copy" if '"part":"year"' in d["output"] else "loader"
+                self.assertNotIn(name, out)
+                out[name] = missing
+            return out
+
+        shown = {scope: self.ids(self.show(model, scope)) for scope in [it["scope"] for it in items]}
+        for scope in boreholes:
+            for on, content in shown.items():
+                universe = page | stores | content
+                self.assertEqual(trumpet_runs(data.store_id(scope), universe), {"gate": []}, (scope, on))
+                self.assertEqual(trumpet_runs(trumpet.load_id(scope), universe), {"loader": []}, (scope, on))
+                self.assertEqual(trumpet_runs(trumpet.store_id(scope), universe),
+                                 {"copy": []} if on == scope else {}, (scope, on))
+            universe = page | stores | shown[scope]
+            self.assertEqual(trumpet_runs(data.request_id(scope), universe), {"revisit": []}, scope)
+        for scope in set(shown) - set(boreholes):
+            universe = page | stores | shown[scope]
+            self.assertEqual(trumpet_runs(data.store_id(scope), universe), {}, scope)
+            self.assertEqual(trumpet_runs(data.request_id(scope), universe), {}, scope)
 
     def test_checker_catches_input_only_in_some_tabs(self):
         """the check itself: a callback with the request store as an Output and a card's component as an Input (finding 8's devices picker) is reported for the other tabs"""
