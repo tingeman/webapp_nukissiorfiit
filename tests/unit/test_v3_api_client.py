@@ -93,6 +93,24 @@ class StationModelTest(V3ClientCase):
         # a device without measurements (M7, device 70) is not a device of the model
         self.assertEqual([d["value"] for d in self.model("NUKI-SIS-M7")["devices"]], ["serial:NUKI-SIS-M7:12217"])
 
+    def test_device_firsts(self):
+        """devices: "firsts", each device's first measurement per installation (the earliest first_measurement_time of its sensors' series there), apart from its device-wide "first"; empty without those times"""
+        m = self.model()
+        self.assertEqual(m["devices"][0]["firsts"], {"SIS2024-03": "2024-10-14T00:00:00Z", MAST_M9: "2024-10-14T00:00:00Z"})
+        self.assertEqual(m["devices"][1]["firsts"], {"SIS2026-02": "2026-09-19T00:00:00Z", MAST_M9: "2026-09-19T00:00:00Z"})
+        meta = copy.deepcopy(self.client.metadata_v2(M9))
+        tekbox = m["devices"][0]["id"]
+        at_mast = {s["id"] for s in meta["sensors"]
+                   if s.get("installation") == MAST_M9 and s.get("recording_device_id") == tekbox}
+        for ts in meta["timeseries"]:           # the Tekbox recorded the mast a year earlier
+            if ts["sensor_id"] in at_mast:
+                ts["first_measurement_time"] = "2023-10-14T06:00:00Z"
+        firsts = api_client.station_model(meta, M9)["devices"][0]["firsts"]
+        self.assertEqual(firsts, {"SIS2024-03": "2024-10-14T00:00:00Z", MAST_M9: "2023-10-14T06:00:00Z"})
+        for ts in meta["timeseries"]:
+            ts.pop("first_measurement_time", None)
+        self.assertEqual([d["firsts"] for d in api_client.station_model(meta, M9)["devices"]], [{}, {}])
+
     def test_older_api(self):
         """metadata without installations and without sensor installation/role keys: no installations, every sensor is a device sensor"""
         meta = copy.deepcopy(self.client.metadata_v2(M9))

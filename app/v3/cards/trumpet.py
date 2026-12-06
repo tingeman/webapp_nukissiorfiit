@@ -9,10 +9,13 @@ Data: its own, independent of the period, Daily/Full and the zoom
 The card fetches the installation's whole daily record for the selected logger choice: one
 /daily request set with ``installation=`` (``Client.installation_daily``, narrowed to the
 logger when one is selected, as the tab's daily fetch), from the installation's first
-measurement (``first_day``: the earliest "first" of the loggers that recorded it, from the
-station model's devices, ``data.installation_loggers``) to today (UTC), in the client's usual
-daily chunks; with All loggers the joined record (``join.join``, as the tab's), so the
-trumpet covers a logger change. It does not use the tab's data (no ``store_part``, no
+measurement (``first_day``: the earliest first day of the loggers that recorded it,
+``data.installation_loggers`` of the station model's devices: a device's first measurement at
+that installation, its "firsts" entry (``api_client.station_model``: from the time series
+times of its sensors there), else its device-wide "first"; a logger with neither is left
+out, and without any such day the card shows the no-data note, no request) to today (UTC),
+in the client's usual daily chunks; with All loggers the joined record (``join.join``, as the
+tab's), so the trumpet covers a logger change. It does not use the tab's data (no ``store_part``, no
 ``NEEDS_DAILY``).
 
 Its key is (scope, logger choice) (``trumpet_key``, the first two elements of the tab's key):
@@ -63,13 +66,26 @@ meanwhile. It passes ``load_request`` of the tab store's key (what was loaded: i
 logger) to the load store unless
 
 - the key has no logger ("none");
-- the trumpet key store holds that key ("kept": nothing to do, not even a call to this
-  server: another period, Daily/Full, a pick);
+- the tab store holds an error ("error": the tab's load failed; its next successful load
+  changes the tab store again, and the trumpet loads then);
 - that key is pending ("pending": a load in flight younger than ``data.PENDING_SECONDS``; a
-  second call of the loader would make Dash drop the answer of the one in flight).
+  second call of the loader would make Dash drop the answer of the one in flight);
+- the trumpet key store holds that key and no load (of another key) is in flight ("kept":
+  nothing to do, not even a call to this server: another period, Daily/Full, a pick).
 
-Passing marks the key pending; every answer of the loader clears the mark. When the stores are
-made, the renderer runs it once for the new (empty) tab store: "none".
+Passing marks the key pending (``data.key_text``: as ``JSON.stringify`` writes it); every
+answer of the loader clears the mark. When the stores are made, the renderer runs it once for
+the new (empty) tab store: "none".
+
+Logger A loaded, then B (its trumpet load starts: pending B, key A), then back to A before B's
+answer: the key store's key is still A, but B's answer would overwrite it. So with a live
+pending mark of another key the gate passes A's request: the new loader call makes Dash drop
+B's answer (a newer call of the same MATCH callback replaces the one in flight), and A is
+fetched again. A refetch, not a restore from the store: whether the trumpet store still holds
+A when the answer lands cannot be known here (B's answer may have been applied between this
+gate reading its State and the new call; a restore would then leave B's data under key A for
+good), and it costs what A -> B -> A costs anyway once B has landed (the key store holds one
+key).
 
 ``REVISIT_JS``: Input the tab's request store (inside the tab content: it runs for each new
 content, as the renderer runs a callback for an Input in a new chunk; ``prevent_initial_call``
@@ -77,7 +93,8 @@ keeps it from being resolved from the stores chunk); State the tab store, ``mode
 key store; Outputs the load store and the key store. When the tab store already holds the
 request's key (a revisit: the tab's loader then makes no request and leaves the tab store
 alone, so ``GATE_JS`` does not run), it does what ``GATE_JS`` does: "kept" normally, a load
-after an error. Otherwise "wait": ``GATE_JS`` runs when the tab's load lands.
+after a trumpet error, nothing after an error of the tab's load. Otherwise "wait": ``GATE_JS``
+runs when the tab's load lands.
 
 The load (``load_trumpet``, plain function ``load_outputs``)
 ------------------------------------------------------------
@@ -130,7 +147,9 @@ year shown, and it is None whenever the card shows no trumpet (loading, an error
 ``v3.plots.trumpet.time_band`` (``year_band``'s style, named, clipped to the data).
 
 Requests per action: opening a borehole tab: one /daily request set over the record, after
-the tab's own; another logger choice or mast: one; anything else: none.
+the tab's own (none while the tab's load fails); another logger choice or mast: one (also
+back to a logger whose trumpet is loaded while another logger's trumpet loads: see the
+gate); anything else: none.
 """
 from __future__ import annotations
 
@@ -168,7 +187,7 @@ MAX_YEAR_LABELS = 12                # slider labels (webapp_grl_tsp callbacks.MA
 INCOMPLETE_MARK = {"color": "#adb5bd", "fontStyle": "italic"}      # an incomplete year's mark
 TABLE_HEAD = [texts.TRUMPET_TABLE_DEPTH, texts.TRUMPET_TABLE_MAX, texts.TRUMPET_TABLE_MIN,
               texts.TRUMPET_TABLE_MEAN, texts.TRUMPET_TABLE_DAYS]
-DEVICE_FIELDS = ("id", "value", "label", "display_name", "station", "first", "last", "installations")
+DEVICE_FIELDS = ("id", "value", "label", "display_name", "station", "first", "last", "installations", "firsts")
 
 
 def store_id(scope) -> dict:
@@ -291,12 +310,15 @@ def gate(tab_store, model, key_state, now_ms: float):
     key = trumpet_key((tab_store or {}).get("key"))
     if key is None:
         return "none", no_update, no_update
-    text = json.dumps(key)
-    if key_state and key_state.get("key") is not None and json.dumps(key_state["key"]) == text:
-        return "kept", no_update, no_update
+    if tab_store.get("error"):
+        return "error", no_update, no_update       # the tab's next successful load triggers it
+    text = data.key_text(key)
     pending = (key_state or {}).get("pending") or {}
-    if pending.get("key") == text and now_ms - (pending.get("t") or 0) < data.PENDING_SECONDS * 1000:
+    live = bool(pending.get("key")) and now_ms - (pending.get("t") or 0) < data.PENDING_SECONDS * 1000
+    if live and pending["key"] == text:
         return "pending", no_update, no_update     # that load is in flight: its answer will land
+    if key_state and key_state.get("key") is not None and data.key_text(key_state["key"]) == text and not live:
+        return "kept", no_update, no_update        # (not while another key loads: it would overwrite)
     return "load", load_request(key, model), dict(key_state or {}, pending={"key": text, "t": now_ms})
 
 
@@ -312,14 +334,16 @@ _GATE_FN = """function trumpetGate(store, model, ks) {
   var dc = window.dash_clientside;
   var tk = store && store.key;
   if (!tk || tk.length < 2 || !tk[1]) { return [dc.no_update, dc.no_update]; }
+  if (store.error) { return [dc.no_update, dc.no_update]; }
   var want = [tk[0], tk[1]];
   var key = JSON.stringify(want);
-  if (ks && ks.key !== null && ks.key !== undefined && JSON.stringify(ks.key) === key) {
-    return [dc.no_update, dc.no_update];
-  }
   var now = Date.now();
   var p = (ks && ks.pending) || {};
-  if (p.key === key && now - (p.t || 0) < %d) { return [dc.no_update, dc.no_update]; }
+  var live = !!p.key && now - (p.t || 0) < %d;
+  if (live && p.key === key) { return [dc.no_update, dc.no_update]; }
+  if (ks && ks.key !== null && ks.key !== undefined && JSON.stringify(ks.key) === key && !live) {
+    return [dc.no_update, dc.no_update];
+  }
   var fields = %s;
   var devices = ((model && model.devices) || []).map(function (d) {
     var out = {}; fields.forEach(function (f) { out[f] = d[f] === undefined ? null : d[f]; }); return out;
@@ -350,13 +374,18 @@ def _day(value):
 
 
 def first_day(source: dict, single: str | None) -> dt.date | None:
-    """The installation's first measurement: the earliest "first" (else "last") of the loggers
-    that recorded it (``data.installation_loggers`` of ``source``: "scope", "devices"), of
-    the ``single`` logger only when one is selected; None without such a date."""
+    """The installation's first measurement: the earliest first day of the loggers that
+    recorded it (``data.installation_loggers`` of ``source``: "scope", "devices"), of the
+    ``single`` logger only when one is selected. A logger's first day: its first measurement at
+    the installation (its "firsts" entry, ``api_client.station_model``), else its device-wide
+    "first" (earlier, if it recorded elsewhere before); a logger with neither is unknown and
+    left out ("last" is no first day). None if no logger has a first day."""
+    scope = source.get("scope")
     loggers = data.installation_loggers(source)
     if single:
         loggers = [d for d in loggers if d.get("value") == single]
-    days = [d for d in (_day(lg.get("first") or lg.get("last")) for lg in loggers) if d is not None]
+    days = [_day((lg.get("firsts") or {}).get(scope) or lg.get("first")) for lg in loggers]
+    days = [d for d in days if d is not None]
     return min(days) if days else None
 
 
@@ -482,7 +511,8 @@ BAND_FN = """function trumpetBand(year, lo, hi, y0) {
   var y = Math.round(Number(year));
   if (isNaN(y)) { return null; }
   var start = y + "-08-01 00:00:00", end = (y + 1) + "-08-01 00:00:00";
-  var x0 = start > lo ? start : lo, x1 = end < hi ? end : hi;
+  var lastDay = (y + 1) + "-07-31 00:00:00";
+  var x0 = start > lo ? start : lo, x1 = hi >= lastDay ? end : (end < hi ? end : hi);
   if (x0 >= x1) { return null; }
   var shape = Object.assign({}, %(shape)s, {x0: x0, x1: x1, y0: y0, name: %(name)s});
   var label = Object.assign({}, %(label)s, {text: y + "\\u2013" + (y + 1), x: (y + 1) + "-02-01",

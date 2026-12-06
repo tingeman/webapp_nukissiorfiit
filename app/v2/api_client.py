@@ -989,8 +989,10 @@ def station_model(meta: dict, station: str) -> dict:
                             "loggers": [logger values of the devices with sensors there],
                             "sensors": [sensor, ...]}, ...],
          "devices": [{"id", "value", "label", "display_name", "station", "first", "last",
-                      "installations": [identifiers], "sensors": [sensor, ...] (device
-                      sensors)}, ...],
+                      "installations": [identifiers], "firsts": {identifier: the device's
+                      first measurement at that installation (the earliest
+                      first_measurement_time of its sensors' time series there; none without
+                      those times)}, "sensors": [sensor, ...] (device sensors)}, ...],
          "series": [{"value", "label", "scope", "fetch", "loggers"}, ...]}
 
     Installations: boreholes, then masts, then other kinds; within a kind by commissioned_at
@@ -1024,11 +1026,15 @@ def station_model(meta: dict, station: str) -> dict:
         entry = _logger_entry(station, device)
         if entry is not None:
             entries[device["id"]] = dict(entry, id=device["id"], display_name=device.get("display_name"),
-                                         installations=[], sensors=[])
+                                         installations=[], firsts={}, sensors=[])
     devices = sorted(entries.values(), key=lambda d: (d["first"] or "", d["value"]))
 
     with_data = {}      # sensor id -> [series names with data], in metadata order
+    sensor_first = {}   # sensor id -> the earliest first_measurement_time of its series
     for ts in meta.get("timeseries") or []:
+        first = ts.get("first_measurement_time")
+        if first and (ts.get("sensor_id") not in sensor_first or first < sensor_first[ts.get("sensor_id")]):
+            sensor_first[ts.get("sensor_id")] = first       # YYYY-MM-DDTHH:MM:SSZ sorts as time
         if "last_measurement_time" in ts and not ts.get("last_measurement_time"):
             continue
         with_data.setdefault(ts.get("sensor_id"), []).append(ts["name"])
@@ -1047,6 +1053,9 @@ def station_model(meta: dict, station: str) -> dict:
             by_install[inst].append(sensor)
             if inst not in device["installations"]:
                 device["installations"].append(inst)
+            first = sensor_first.get(s.get("id"))
+            if first and (inst not in device["firsts"] or first < device["firsts"][inst]):
+                device["firsts"][inst] = first
         else:       # no installation, or one the station does not list: shown with the device
             device["sensors"].append(sensor)
 

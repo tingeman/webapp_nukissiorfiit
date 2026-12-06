@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
+from dash import no_update
 
 from support import config  # noqa: F401  (sets up sys.path and the settings)
 
@@ -38,8 +39,9 @@ def today() -> dt.date:
 
 class TrumpetCase(CompareCase):
     def first_day(self, model, scope=BH) -> dt.date:
-        """The installation's first measurement: the earliest "first" of its loggers."""
-        return min(dt.date.fromisoformat(d["first"][:10]) for d in model["devices"]
+        """The installation's first measurement: the earliest first measurement there of its
+        loggers (the devices' "firsts")."""
+        return min(dt.date.fromisoformat(d["firsts"][scope][:10]) for d in model["devices"]
                    if scope in d.get("installations") or [])
 
 
@@ -144,6 +146,45 @@ class LoadTest(TrumpetCase):
         self.assertEqual(key, {"key": ["X", ALL_M9], "pending": None})
         self.assertEqual(self.measurements(), [])
 
+    def test_first_day(self):
+        """first_day: a logger's first measurement at the installation (its "firsts" entry), not its device-wide "first" (it recorded elsewhere earlier); "first" without a "firsts" entry; a logger with neither is unknown ("last" is no first day); none known: the no-data note, no request"""
+        def dev(value, first, firsts=None, installations=(BH,)):
+            d = {"value": value, "first": first, "last": "2026-01-01T00:00:00Z", "installations": list(installations)}
+            return d if firsts is None else dict(d, firsts=firsts)
+        a = dev("a", "2020-05-01T00:00:00Z", {BH: "2023-09-10T06:00:00Z", "OTHER": "2020-05-01T00:00:00Z"},
+                (BH, "OTHER"))
+        b = dev("b", "2024-02-01T00:00:00Z")
+        c = dev("c", None)
+        other = dev("o", "2019-01-01T00:00:00Z", {"OTHER": "2019-01-01T00:00:00Z"}, ("OTHER",))
+        src = {"scope": BH, "devices": [a, b, c, other]}
+        self.assertEqual(trumpet.first_day(src, None), dt.date(2023, 9, 10))
+        self.assertEqual(trumpet.first_day(src, "a"), dt.date(2023, 9, 10))
+        self.assertEqual(trumpet.first_day(src, "b"), dt.date(2024, 2, 1))
+        self.assertIsNone(trumpet.first_day(src, "c"))
+        self.assertIsNone(trumpet.first_day({"scope": BH, "devices": [c]}, None))
+        b_old = {k: v for k, v in b.items() if k != "installations"}
+        self.assertEqual(trumpet.first_day({"scope": BH, "devices": [b_old]}, None),
+                         dt.date(2024, 2, 1))           # no device lists installations: all count
+        store, key = trumpet.load_outputs(self.client, {"key": [BH, "c"], "scope": BH, "station": "S",
+                                                        "logger": "c", "devices": [c]})
+        self.assertEqual(store["part"], {"note": texts.TRUMPET_NO_DATA})
+        self.assertEqual(self.measurements(), [])
+
+    def test_first_at_installation(self):
+        """a logger that recorded elsewhere before (its device-wide "first" earlier): the trumpet's request starts at its first measurement at the installation; its request carries the devices with their "firsts" entries"""
+        model = self.model()
+        tekbox = next(d for d in model["devices"] if d["value"] == TEKBOX_M9)
+        self.assertEqual(tekbox["firsts"][BH], "2024-10-14T00:00:00Z")
+        tekbox["first"] = "2019-06-01T00:00:00Z"        # as if it had recorded another station first
+        req = self.request_of(self.show(model, BH, logger=TEKBOX_M9), BH)
+        self.load(req, BH)
+        status, go = self.trumpet_gate(BH)
+        self.assertEqual(status, "load")
+        self.assertEqual(next(d for d in go["devices"] if d["value"] == TEKBOX_M9)["firsts"], tekbox["firsts"])
+        self.run_trumpet(go, BH)
+        self.assertEqual(self.trumpet_made[0]["start"], "2024-10-14T00:00:00Z")
+        self.assertEqual(len(self.trumpet_made), len(api_client.daily_chunks(dt.date(2024, 10, 14), today(), 3)))
+
     def test_answer_lands_elsewhere(self):
         """the tab's load lands while another tab is shown: the gate and the loader use only the stores outside the tab content and the page's model, so the trumpet still loads"""
         model = self.model()
@@ -213,6 +254,71 @@ class RefetchTest(TrumpetCase):
         self.assertIn(str(data.PENDING_SECONDS * 1000), trumpet.GATE_JS)
         self.assertIn(str(data.PENDING_SECONDS * 1000), trumpet.REVISIT_JS)
 
+    def back_during_other_load(self, model, other=TEKBOX_M9):
+        """Logger A (All loggers, loaded) -> B (``other``: its tab load lands, its trumpet load
+        starts) -> back to A (its tab load lands) before B's trumpet answers. Returns (B's
+        trumpet request, the status and request of A's last gate)."""
+        req_b = self.request_of(self.show(model, BH, logger=other), BH)
+        self.assertEqual(self.trumpet_revisit(BH, req_b), ("wait", None))
+        self.load(req_b, BH)
+        status, go_b = self.trumpet_gate(BH)
+        self.assertEqual(status, "load")
+        self.assertEqual(self.trumpet_keys[BH]["key"], [BH, ALL_M9])        # B's answer not here yet
+        req_a = self.request_of(self.show(model, BH), BH)
+        self.assertEqual(self.trumpet_revisit(BH, req_a), ("wait", None))
+        self.load(req_a, BH)
+        self.assertEqual(self.stores[BH]["key"], req_a["key"])
+        return (go_b,) + self.trumpet_gate(BH)
+
+    def test_back_during_other_load(self):
+        """logger A loaded, B's trumpet load in flight, back to A (its tab load lands): the gate passes A again, not "kept" (B's answer would overwrite A's key and data); the new loader call replaces B's (Dash drops B's answer); A is fetched again, the card ends with A's data; also when B's answer has landed first"""
+        model = self.model()
+        self.open_trumpet(model, BH)
+        n = len(self.trumpet_made)
+        rev = self.trumpet_stores[BH]["rev"]
+        for b_lands_first in (False, True):
+            with self.subTest(b_lands_first=b_lands_first):
+                go_b, status, go_a = self.back_during_other_load(model)
+                self.assertEqual(status, "load")
+                self.assertEqual(go_a["key"], [BH, ALL_M9])
+                self.assertEqual(self.trumpet_keys[BH]["pending"]["key"], data.key_text([BH, ALL_M9]))
+                self.assertEqual(self.trumpet_gate(BH)[0], "pending")       # A in flight now
+                if b_lands_first:           # not dropped: it landed before the new call
+                    self.run_trumpet(go_b, BH)
+                    self.assertEqual(self.trumpet_stores[BH]["key"], [BH, TEKBOX_M9])
+                self.run_trumpet(go_a, BH)  # else Dash has dropped B's answer
+                self.assertEqual(self.trumpet_stores[BH]["key"], [BH, ALL_M9])
+                self.assertNotEqual(self.trumpet_stores[BH]["rev"], rev)
+                rev = self.trumpet_stores[BH]["rev"]
+                self.assertEqual(self.trumpet_keys[BH], {"key": [BH, ALL_M9], "pending": None})
+                self.assertEqual(self.trumpet_gate(BH)[0], "kept")
+                self.assertEqual(self.trumpet_part(BH)["years"], [2024])
+        self.assertEqual(len(self.trumpet_made), 4 * n)         # A; A again; B, then A again
+
+    def test_kept_with_expired_mark(self):
+        """back to the loaded logger while another's mark has expired (that load never answered): "kept", no request"""
+        model = self.model()
+        self.open_trumpet(model, BH)
+        self.trumpet_keys[BH]["pending"] = {"key": data.key_text([BH, TEKBOX_M9]), "t": 1_000_000.0}
+        self.assertEqual(self.trumpet_gate(BH, now_ms=1_000_000.0 + data.PENDING_SECONDS * 1000 + 1)[0], "kept")
+        self.assertEqual(self.trumpet_gate(BH, now_ms=1_000_000.0 + 1000)[0], "load")
+
+    def test_key_text(self):
+        """the pending mark's key as the browser's JSON.stringify writes it (no spaces): both gates' Python references (trumpet.gate, data.gate) write it so and recognise a mark the browser wrote"""
+        key = [BH, ALL_M9]
+        self.assertEqual(data.key_text(key), '["SIS2024-03","all:NUKI-SIS-M9"]')
+        self.assertEqual(data.key_text(["Ø", None]), '["Ø",null]')
+        tab_key = [BH, ALL_M9, "2024-10-14", "2024-10-18", "daily"]
+        _, _, ks = trumpet.gate({"key": tab_key}, None, None, 1000.0)
+        self.assertEqual(ks["pending"]["key"], '["SIS2024-03","all:NUKI-SIS-M9"]')
+        browser = {"key": None, "pending": {"key": '["SIS2024-03","all:NUKI-SIS-M9"]', "t": 1000.0}}
+        self.assertEqual(trumpet.gate({"key": tab_key}, None, browser, 2000.0)[0], "pending")
+        _, ks = data.gate({"key": tab_key}, None, 1000.0)
+        self.assertEqual(ks["pending"]["key"], '["SIS2024-03","all:NUKI-SIS-M9","2024-10-14","2024-10-18","daily"]')
+        go, ks = data.gate({"key": tab_key}, {"key": None, "pending": ks["pending"]}, 2000.0)
+        self.assertIs(go, no_update)
+        self.assertIs(ks, no_update)
+
     def test_no_logger(self):
         """a tab key without a logger: nothing to load (gate "none"); trumpet_key is the tab key's scope and logger"""
         self.assertEqual(trumpet.gate({"key": [BH, None, None, None, "daily"]}, None, None, 0)[0], "none")
@@ -235,6 +341,22 @@ class ErrorTest(TrumpetCase):
         self.assertEqual(self.trumpet_made, [])
         self.assertEqual(self.open_trumpet(model, BH)[1], "load")       # the next visit retries
         self.assertEqual(self.trumpet_part(BH)["years"], [2024])
+
+    def test_tab_error(self):
+        """a failed tab load (the tab store holds its error): no trumpet request (both gates: "error"); the next successful tab load triggers it"""
+        model = self.model()
+        with mock.patch.object(self.client, "installation_daily",
+                               side_effect=api_client.ApiError(v2_texts.API_INVALID, "test")):
+            req, _ = self.open(model, BH)
+        self.assertTrue(self.stores[BH]["error"])
+        self.assertEqual(self.trumpet_gate(BH), ("error", None))
+        self.assertEqual(self.trumpet_revisit(BH, req), ("error", None))
+        self.assertEqual(self.trumpet_made, [])
+        self.assertIsNone(self.trumpet_keys.get(BH))
+        self.assertEqual(self.open_trumpet(model, BH)[1], "load")       # the tab loads, then the trumpet
+        self.assertEqual(self.trumpet_part(BH)["years"], [2024])
+        self.assertIn("store.error", trumpet.GATE_JS)
+        self.assertIn("store.error", trumpet.REVISIT_JS)
 
     def test_unexpected_error(self):
         """any other exception: logged once (ERROR), the card's error note without a traceback, the next trigger retries"""
@@ -456,6 +578,17 @@ class BandTest(TrumpetCase):
         shape, label = tr.time_band(2023, "2023-10-14 00:00:00", "2024-03-10 12:00:00")
         self.assertEqual((shape["x0"], shape["x1"], shape["y0"]), ("2023-10-14 00:00:00", "2024-03-10 12:00:00", 0.0))
         self.assertEqual((label["x"], label["xanchor"]), ("2024-03-10 12:00:00", "right"))
+        # data to the year's last day (a daily value sits at 00:00): a whole year, labelled as such
+        shape, label = tr.time_band(2023, "2023-08-01 00:00:00", "2024-07-31 00:00:00")
+        self.assertEqual((shape["x0"], shape["x1"]), ("2023-08-01 00:00:00", "2024-08-01 00:00:00"))
+        self.assertEqual(label, dict(tsp_label, name=tr.BAND_LABEL_NAME))
+        shape, label = tr.time_band(2023, "2023-10-14 00:00:00", "2024-07-31 18:00:00")
+        self.assertEqual((shape["x0"], shape["x1"], label["x"]), ("2023-10-14 00:00:00", "2024-08-01 00:00:00",
+                                                                 "2024-08-01 00:00:00"))
+        shape, label = tr.time_band(2023, "2023-08-01 00:00:00", "2024-07-30 23:59:59")     # a day short: cut
+        self.assertEqual((shape["x1"], label["x"], label["xanchor"]), ("2024-07-30 23:59:59",) * 2 + ("right",))
+        self.assertEqual(tr.time_band(2023, "2024-07-31 00:00:00", "2024-07-31 00:00:00")[0]["x1"],
+                         "2024-08-01 00:00:00")
         self.assertIsNone(tr.time_band(2022, "2023-10-14 00:00:00", "2024-03-10 00:00:00"))
         self.assertIsNone(tr.time_band(2024, "2023-10-14 00:00:00", "2024-08-01 00:00:00"))
         self.assertEqual([tr.time_text(v) for v in ("2024-08-01", "2024-08-01T06:00:00", "2024-08-01 06:00:00.500")],
@@ -583,6 +716,7 @@ class BandTest(TrumpetCase):
         self.assertIn('y + "\\u2013" + (y + 1)', trumpet.BAND_FN)
         self.assertIn('label.xanchor = "right"', trumpet.BAND_FN)
         self.assertIn('"-08-01 00:00:00"', trumpet.BAND_FN)
+        self.assertIn('"-07-31 00:00:00"', trumpet.BAND_FN)
 
     def test_registered(self):
         """the marks callback: first Output the time series graph's figure (allow_duplicate, inside the tab content), Inputs its view store (every redraw sets it), the trumpet's year slider, the profile's day slider and store, State the graph's figure; prevent_initial_call"""

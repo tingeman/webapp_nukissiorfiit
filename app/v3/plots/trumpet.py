@@ -18,7 +18,9 @@ as the borehole time series card draws it (v3/cards/gt_timeseries.py, ``marks``)
 the x extent of the figure's data (``lo``, ``hi``), so that an autoranged x axis does not
 widen to the band (Plotly counts shapes and annotations in the autorange; webapp_grl_tsp's
 figure has a fixed range), from ``y0`` (paper: the bottom of the ground temperature rows) to
-the top. Its browser twin is ``v3.cards.trumpet.BAND_FN``.
+the top. Data reaching the year's last day (31 July, 00:00 or later: a daily value sits at
+00:00 of its day) reach the year's end: the band then ends on 1 August, as a whole year's
+(the axis widens by less than a day). Its browser twin is ``v3.cards.trumpet.BAND_FN``.
 
 ``daily_data`` builds the trumpet input from daily ground temperatures already fetched
 (``api_client.ground_temperature`` of a DailyResult or of ``join.join``: the trumpet card's own
@@ -127,15 +129,18 @@ def time_text(value) -> str:
 def time_band(year, lo: str | None, hi: str | None, y0: float = 0.0) -> tuple[dict, dict] | None:
     """(shape, label) of hydrological year ``year`` in the v3 time series (see the module
     docstring), or None: no year, no extent, or the year outside [``lo``, ``hi``]
-    (``time_text`` strings). The style is ``year_band``'s. A band cut by the extent is
-    labelled at its (cut) right end, right-aligned, so that the label stays over the data
-    too; a whole one as ``year_band`` (1 February, centred)."""
+    (``time_text`` strings). The style is ``year_band``'s. A ``hi`` on the year's last day
+    (``YYYY-07-31 00:00:00`` or later) counts as reaching its end (a daily value sits at 00:00
+    of its day). A band cut by the extent is labelled at its (cut) right end, right-aligned,
+    so that the label stays over the data too; a whole one as ``year_band`` (1 February,
+    centred)."""
     if year is None or lo is None or hi is None:
         return None
     y = int(year)
     shape, label = year_band(y)
     start, end = time_text(shape["x0"]), time_text(shape["x1"])
-    x0, x1 = max(start, lo), min(end, hi)
+    last_day = f"{y + 1}-07-31 00:00:00"
+    x0, x1 = max(start, lo), (end if hi >= last_day else min(end, hi))
     if x0 >= x1:
         return None
     shape = dict(shape, x0=x0, x1=x1, y0=y0, name=BAND_NAME)

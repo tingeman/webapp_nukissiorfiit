@@ -276,7 +276,7 @@ class LoadTest(BoreholeCase):
         req = self.request_of(self.show(model, bh), bh)
         go = self.gate(req, bh)                 # the first load starts (and is still running)
         self.assertIs(go, req)
-        self.assertEqual(self.key_state[bh]["pending"]["key"], json.dumps(req["key"]))
+        self.assertEqual(self.key_state[bh]["pending"]["key"], data.key_text(req["key"]))
         self.open(model, "SIS2026-02")          # another tab meanwhile: its own requests
         n = len(self.measurements())
         again = self.request_of(self.show(model, bh), bh)       # back: a new tab content

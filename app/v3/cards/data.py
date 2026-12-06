@@ -58,10 +58,10 @@ new tab content: its initial call, after
 show_tab, which waits for the period picker and the tabs; and whenever the request changes).
 State: the key store. It passes the request on to the load store (which triggers the loader)
 unless that request is being loaded already: the key store's "pending" names the key of the
-load in flight and when it started. A request with the key store's key passes unmarked (a
-revisit: the loader restores the status); any other request passes and marks itself
-pending; a request whose key is pending (for less than ``PENDING_SECONDS``, the gunicorn
-worker timeout) does not pass. Every answer of the loader clears the mark (a whole key store,
+load in flight (as ``JSON.stringify`` writes it: ``key_text``) and when it started. A request
+with the key store's key passes unmarked (a revisit: the loader restores the status); any
+other request passes and marks itself pending; a request whose key is pending (for less
+than ``PENDING_SECONDS``, the gunicorn worker timeout) does not pass. Every answer of the loader clears the mark (a whole key store,
 or a patch: a revisit, or a request it does not load, ``remembered_device``): a newer call
 of the loader for the tab replaces one in flight, whose answer Dash then drops. A load that
 never answers (worker killed, network) leaves the mark until it expires.
@@ -765,13 +765,19 @@ def failed(r: Request, message: str, reason: str, key, picks=()):
 
 # ---- the gate (clientside; see the module docstring) --------------------------------------------
 
+def key_text(key) -> str:
+    """A key as the gates' JavaScript writes it (``JSON.stringify``: no spaces, no escapes of
+    non-ASCII): the "pending" mark's key, so the Python references compare as the browser does."""
+    return json.dumps(key, separators=(",", ":"), ensure_ascii=False)
+
+
 def gate(req, key_state, now_ms: float):
     """(load store data, key store data) of the gate for ``req`` and the key store at
     ``now_ms`` (ms since the epoch): the Python reference of ``GATE_JS`` (no_update: unchanged)."""
     if not req:
         return req, no_update
-    key = json.dumps(req.get("key"))
-    if key_state and key_state.get("key") is not None and json.dumps(key_state["key"]) == key:
+    key = key_text(req.get("key"))
+    if key_state and key_state.get("key") is not None and key_text(key_state["key"]) == key:
         return req, no_update           # a revisit: the loader restores the status
     pending = (key_state or {}).get("pending") or {}
     if pending.get("key") == key and now_ms - (pending.get("t") or 0) < PENDING_SECONDS * 1000:
