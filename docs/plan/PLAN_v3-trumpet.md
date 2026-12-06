@@ -96,6 +96,10 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 - Your decisions after the second look: axis titles with [] ("Temperature [°C]", "Depth [m]"), depths positive in the tick labels (reversed axis as the trumpet; hover and table positive too). v3 only. A settings dialog per card goes to roadmap R17, after 2026.6.1.
 - Agent: implementer.
 
+### T8. Plot style settings, smaller plots, tidier depth sign (2026-12-06)
+- Your decisions: profile and trumpet plots at about 75 % of their T6 size (aspect kept), fonts unchanged; one settings class (`PlotStyle`) with an instance per plot type (size, aspect, margins, tick label, axis title and legend font sizes), the profile and trumpet instances sharing a base so they stay aligned; v2's `profile.js` reads an optional depth sign (default -1: v2 unchanged), v3 sets +1 and drops its sign flip.
+- Agent: implementer.
+
 ### T5. Release 2026.6.1 (banner and trumpet)
 - Fast-forward `develop/main`, full suite, tag `2026.6.1`, `build_image.sh`, publish if the share is reachable, pin in
   dtu_sus_web_server `releases.yml` (replacing the unpublished 2026.6), update `USER_STEPS_release-2026-6.md` to 2026.6.1.
