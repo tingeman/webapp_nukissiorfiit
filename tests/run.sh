@@ -158,7 +158,7 @@ facts() {   # facts <group> <output>
       *.out) F[$k]="${F[$k]:+${F[$k]}$'\n'}$v" ;;
       *) F[$k]="$v" ;;
     esac
-  done <<< "$2"
+  done < <(printf '%s\n' "$2")   # not <<<: Git Bash hangs on a here-string over 64 KB
 }
 
 PASSED=0 FAILED=0
@@ -201,7 +201,7 @@ run_unit() {   # run_unit <name>...
       "FAIL: "*) FAILED=$((FAILED + 1)); echo "$line" ;;
       "    "*) echo "$line" ;;
     esac
-  done <<< "$out"
+  done < <(printf '%s\n' "$out")   # not <<<: Git Bash hangs on a here-string over 64 KB (the unit output)
   for name in "$@"; do
     case "$nl$out$nl" in
       *"${nl}PASS: $name$nl"* | *"${nl}FAIL: $name: "*) ;;
