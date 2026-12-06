@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-Your second look in dev (T6 is in); then docs, T5. Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
+Your look at T7 in dev; then docs, T5. Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)
@@ -11,6 +11,7 @@ Your second look in dev (T6 is in); then docs, T5. Approved 2026-12-06; T5 (rele
 - T3 2026-12-06: grey year band in the time series (named shapes; one clientside callback draws the band and the profile day marker from the time series view store, the year slider and the profile day, so both survive every redraw; band cut to the data extent, not over the comparison row); this also fixes R16 (b), the day marker lost after a comparison pick; 452 unit tests, full suite 468; headless Edge check against the stub API
 - T4 (part) 2026-12-06: independent review, 5 findings fixed (`ccad767`); 459 unit tests, full suite 475
 - T6 2026-12-06: plot boxes aligned side by side (fixed slider-row height, margins t70/b20, common depth range from the station model, ×1.05), profile day steps −30 d ‹ › +30 d, info lines and button rows below the plots, trumpet info line with its data (installation · loggers, joined by depth · record days · year, mode, coverage); 465 unit tests, full suite 481; headless Edge: boxes equal at 1500 and 1250 px
+- T7 2026-12-06: v3 profile axis titles in [], positive depths (reversed axis, the v3 draw flips the sign of y from v2's profile.js, labels "0.10 m" in hover, table positive); v2 unchanged; 467 unit tests
 
 ## Open questions
 

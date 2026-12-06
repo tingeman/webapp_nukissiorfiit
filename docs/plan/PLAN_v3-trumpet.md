@@ -92,6 +92,10 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 - Info lines: the profile keeps its text ("Daily mean of …"); the trumpet gets one too ("Hydrological year 2023–2024 (1 August to 31 July), daily means" or "daily extremes", plus "· incomplete: N % of the days"), replacing the label under its slider.
 - Agent: implementer. Validation: unit tests, full suite, headless Edge (stub API) screenshots at 1500 and 1000 px.
 
+### T7. Profile axis titles and depths (2026-12-06)
+- Your decisions after the second look: axis titles with [] ("Temperature [°C]", "Depth [m]"), depths positive in the tick labels (reversed axis as the trumpet; hover and table positive too). v3 only. A settings dialog per card goes to roadmap R17, after 2026.6.1.
+- Agent: implementer.
+
 ### T5. Release 2026.6.1 (banner and trumpet)
 - Fast-forward `develop/main`, full suite, tag `2026.6.1`, `build_image.sh`, publish if the share is reachable, pin in
   dtu_sus_web_server `releases.yml` (replacing the unpublished 2026.6), update `USER_STEPS_release-2026-6.md` to 2026.6.1.
