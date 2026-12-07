@@ -100,6 +100,11 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 - Your decisions: profile and trumpet plots at about 75 % of their T6 size (aspect kept), fonts unchanged; one settings class (`PlotStyle`) with an instance per plot type (size, aspect, margins, tick label, axis title and legend font sizes), the profile and trumpet instances sharing a base so they stay aligned; v2's `profile.js` reads an optional depth sign (default -1: v2 unchanged), v3 sets +1 and drops its sign flip.
 - Agent: implementer.
 
+### T9. Full mode window per installation (2026-12-07)
+- Found in dev: NUKI-SIS-M9, All loggers, Full: the window is the last year of the station's period (2025-11-19 to 2026-11-18), but borehole SIS2024-03 has data only 2024-09-16 to 2025-02-11, so its cards show no data.
+- Your decision: Full uses the overlap of the chosen period with the installation's own data range (first/last measurement of its series, from the metadata the page has; commissioning dates only as fallback). If that overlap is a year or more: the last year of it. If shorter: the x axis runs from the overlap's first day to one year later (data left-justified, so it reads as old data), and only the overlap is requested. Daily keeps the chosen period (tabs share the time axis). The info line says when the window was shifted. No extra API requests.
+- Agent: implementer.
+
 ### T5. Release 2026.6.1 (banner and trumpet)
 - Fast-forward `develop/main`, full suite, tag `2026.6.1`, `build_image.sh`, publish if the share is reachable, pin in
   dtu_sus_web_server `releases.yml` (replacing the unpublished 2026.6), update `USER_STEPS_release-2026-6.md` to 2026.6.1.
