@@ -445,14 +445,15 @@ class FullTest(BoreholeCase):
         self.assertEqual((raw[0]["start"], raw[0]["end"]), ("2024-10-15T06:00:00Z", "2024-10-16T06:00:00Z"))
 
     def test_full_other_logger_no_request(self):
-        """Full, All loggers: the station's logger that never recorded the borehole makes no /raw request, nor one that does not overlap the year"""
+        """Full, All loggers: the station's logger that never recorded the borehole makes no /raw request (T9: the window is the borehole's own data, so the Tekbox's days for SIS2024-03)"""
         model = self.model()
         self.open(model, "SIS2026-02", period=PERIOD, mode="full")
         self.assertEqual([{k: v for k, v in p.items() if k not in ("start", "end")} for p in self.measurements("raw")],
                          [{"station": M9, "serial": "12215"}])
         self.server.requests.clear()
-        self.open(model, "SIS2024-03", period=PERIOD, mode="full")      # the last year: the Tekbox ended before it
-        self.assertEqual(self.measurements("raw"), [])
+        self.open(model, "SIS2024-03", period=PERIOD, mode="full")      # the Tekbox ended long before the period's end
+        self.assertEqual([{k: v for k, v in p.items() if k not in ("start", "end")} for p in self.measurements("raw")],
+                         [{"deveui": "feedbeefcafe0001"}])
         self.assertTrue(all(p["installation"] == "SIS2024-03" for p in self.measurements("daily")))
 
 

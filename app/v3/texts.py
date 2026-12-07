@@ -57,6 +57,15 @@ VALUES_SHOW = "Show values"
 TAB_NO_DATA = "No data at this installation between {start} and {end}."
 # Full: the kind of the extra /daily request in the info line (v2: INFO_KIND_PROFILE)
 INFO_KIND_DAILY = "daily, for the profile"
+# Full: the info line's note when the window follows the tab's own data (PLAN_v3-trumpet.md T9)
+# instead of the last year of the chosen period: {place} FULL_PLACES[the installation's kind,
+# or "devices" for the Recording devices tab] (else FULL_PLACE_OTHER), {start} and {end} the
+# days loaded (YYYY-MM-DD). FULL_LAST_YEAR: a year or more of data; FULL_SHORT: less (the x
+# axis then still spans a year, from the first day with data)
+FULL_PLACES = {"borehole": "at this borehole", "mast": "at this mast", "devices": "from this device"}
+FULL_PLACE_OTHER = "at this installation"
+FULL_LAST_YEAR = "Full: the last year with data {place} ({start} to {end})."
+FULL_SHORT = "Full: data from {start} to {end} (less than a year {place} in the chosen period)."
 
 # ---- borehole cards (T5) ----------------------------------------------------------------------
 GT_NO_DATA = "No ground temperature data at this installation in the chosen period."

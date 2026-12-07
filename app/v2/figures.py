@@ -275,9 +275,11 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
     """(figure, trace keys, bin seconds) of the rows. ``changes``: the logger changes of
     joined series (join.Joined.changes), drawn as dashed lines with the logger's name.
     ``mode`` "daily" (DailySeries) or
-    "raw" (RawSeries, thinned to ``window`` (lo, hi) datetimes, which is also the x range).
+    "raw" (RawSeries, thinned to ``window`` (lo, hi) datetimes, which is also the x range
+    unless ``x_range`` is given).
     ``x_range`` (lo, hi) datetimes: the x range of a daily figure (a zoom kept across the
-    Daily/Full switch; default: the data). Trace keys: the API column key of every trace in
+    Daily/Full switch; default: the data), or of a raw one (the v3 page: a Full window with
+    less than a year of data drawn on a one-year axis; default: ``window``). Trace keys: the API column key of every trace in
     figure order, for the zoom's Patch.
     ``revision`` is the figure's uirevision (a new value resets the user's zoom). Bin
     seconds: the largest bin width of a thinned series (None: nothing thinned)."""
@@ -332,7 +334,7 @@ def data_figure(rows_: list, mode: str, revision: str, window=None, max_points=N
     # every row its own date tick labels (make_subplots shows them on the bottom row only)
     fig.update_xaxes(type="date", showticklabels=True, **axis)
     fig.update_yaxes(**axis)
-    shown = window if raw else x_range
+    shown = (x_range or window) if raw else x_range
     if shown is not None:
         fig.update_xaxes(range=[_plotly_time(t) for t in shown])
     for r in range(1, n + 1):

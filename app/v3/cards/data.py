@@ -44,8 +44,10 @@ first part), "logger" (the logger dropdown's value), "start", "end" ("YYYY-MM-DD
 installation /raw their "installations", ``installation_loggers``), "depth_max": the
 installation's depth (``installation_depth``: its deepest ground temperature sensor with data,
 m, or None; the profile's depth axis reaches it, as the trumpet's, so the two line up,
-PLAN_v3-trumpet.md T6), "extra": anything a fetcher needs besides (T7: the picked device; T8:
-comparison picks)}.
+PLAN_v3-trumpet.md T6), "kind" (the installation's kind) and "dates" (its commissioned_at,
+decommissioned_at), "extra": anything a fetcher needs besides (T7: the picked device; T8:
+comparison picks)}. The device entries carry the station model's "firsts"/"lasts" (their first
+and last measurement per installation): the Full window follows them (below).
 An ``extra`` dict with a "key" adds that key as a sixth element of the cache key (the picked
 device: another device is another load). ``PREPARE[fetch](model, logger)`` gives the
 initial (extra, label) of a fetcher that needs one (``"devices"``: the default device).
@@ -110,9 +112,35 @@ logger narrowed to it. /raw: never ``installation=`` (it makes the API's /raw sl
 ``Client.installation_raw``): the single logger's v2 request set, or for All loggers one per
 logger that recorded the installation (``installation_loggers``) and overlaps the window,
 keeping the installation's columns only;
-Daily: /daily for the period; Full: /raw for the period's last year at most (v2's
-``full_period``; a zoom kept across the switch: that window), plus, with ``need_daily``, /daily
-for the same days. T6 (mast tab) uses the same fetcher.
+Daily: /daily for the period; Full: /raw for the Full window (below), plus, with ``need_daily``,
+/daily for the same days (the profile). T6 (mast tab) uses the same fetcher.
+
+The Full window (PLAN_v3-trumpet.md T9; ``full_window``): not the last year of the chosen
+period (v2's ``full_period``) but of the tab's own data in it, so a borehole whose logger
+stopped early still shows its data. The data range (``RANGES[fetch](req)``): for an
+installation (``installation_range``) the earliest first and latest last measurement there of
+the loggers that recorded it (the selected logger only, if one is selected), from the device
+entries' "firsts"/"lasts" (fallback: the device's first/last cut to the installation's
+commissioning dates); for the Recording devices tab (``device_range``) the picked device's
+first/last. Its overlap with the period:
+
+- a year or more: the overlap's last year (fetched and drawn);
+- less than a year: only the overlap is fetched, but the x axis spans a year from the
+  overlap's first day (left-justified: it reads as past data), not past the period's end
+  (then it ends there: for data that runs to the period's end that is v2's window);
+- none: no request; the tab's no-data note (TAB_NO_DATA / DEVICE_NO_DATA).
+
+The info line says when the window differs from v2's (``full_note``: texts.FULL_LAST_YEAR,
+FULL_SHORT). A zoom kept across the Daily/Full switch: /raw for the part of it inside the
+data (``Loaded.bounds``) with the zoom as the x axis, autorange back to the Full window of
+the period up to the zoom's end (as v2); a kept zoom with none of the tab's data in it is
+dropped (the tab's Full window instead: an empty zoom shows nothing useful). The window only
+ever narrows the requests (no extra request). Daily is unchanged (the tabs share the period's
+time axis).
+
+The cache key needs no part for the Full window: the window follows from the key's scope,
+logger, period and mode and the station model, and a new station model makes new stores
+(``v3.layout.tab_stores``), so the same key never stands for another window.
 
 ``"devices"`` (``fetch_devices``, Recording devices tab, T7): the device sensors of the picked
 device (request["extra"]: ``device_extra``), one filtered request per chunk
@@ -132,7 +160,8 @@ Requests per action (borehole tab, installation fetcher):
 
 - open a tab, Daily: the /daily chunks of the period (``daily_chunk_years``) for that
   installation, once (All loggers included: one installation request set, not one per logger)
-- open a tab, Full: /raw for at most one year without ``installation=`` (one request with
+- open a tab, Full: /raw for the Full window (at most one year, within the tab's data; none
+  without data in the period) without ``installation=`` (one request with
   raw_chunk_years=1 for a single logger; All loggers: one per logger of the installation
   whose period overlaps that year), then /daily (``installation=``) for the same days
   (the profile)
@@ -140,15 +169,18 @@ Requests per action (borehole tab, installation fetcher):
   whole record (v3/cards/trumpet.py: once per logger choice; none for a period, Daily/Full,
   zoom or pick change, nor on a revisit)
 - back to a tab with the same controls: none
-- Full zoom or pan: /raw for the visible window (as Full: one request for a single logger,
-  one per overlapping logger of the installation for All loggers); Daily zoom: none
+- Full zoom or pan: /raw for the visible window within the tab's data (as Full: one request
+  for a single logger, one per overlapping logger of the installation for All loggers; none
+  for a window without the tab's data); Daily zoom: none
 - profile day, envelope, trumpet year: none (drawn in the browser)
 
 Full-mode zoom (``register_zoom(app, page, card)``): as v2's zoom (v2.callbacks.zoom): the
 graph's relayoutData -> ``zoom(client, relayout, view)`` -> /raw of the installation for the
-window (per logger, as the Full load) (cut to the period and to one year), joined, thinned and patched into the traces by
-key, plus the row titles; autorange goes back to the loaded range. The card keeps the view
-(``zoom_view``) in its own store ``card_id(card, scope, "view")``.
+window (per logger, as the Full load) (cut to the period and to one year, and fetched only
+where the tab has data: the view's "bounds"; no request outside them), joined, thinned and
+patched into the traces by key, plus the row titles; autorange goes back to the loaded range
+(and, for less than a year of data, to the load's one-year x axis: the view's "home_axis").
+The card keeps the view (``zoom_view``) in its own store ``card_id(card, scope, "view")``.
 
 Comparison picks (T8, ``v3.cards.compare``; read its docstring for the whole design)
 -----------------------------------------------------------------------------------
@@ -245,7 +277,7 @@ def same_but_mode(a, b) -> bool:
 
 def _device_entry(d: dict) -> dict:
     return {k: d.get(k) for k in ("id", "value", "label", "display_name", "station", "first", "last",
-                                  "installations")}
+                                  "installations", "firsts", "lasts")}
 
 
 def installation_label(model, scope) -> str:
@@ -254,6 +286,10 @@ def installation_label(model, scope) -> str:
     else ``scope``). ``LABEL_FN`` (v3/cards/trumpet.py) is its browser twin."""
     inst = next((i for i in (model or {}).get("installations") or [] if i.get("identifier") == scope), None)
     return (inst or {}).get("prefix") or (inst or {}).get("label") or scope
+
+
+def _installation(model, scope) -> dict:
+    return next((i for i in (model or {}).get("installations") or [] if i.get("identifier") == scope), None) or {}
 
 
 def installation_depth(model, scope) -> float | None:
@@ -287,11 +323,13 @@ def request(model: dict, scope: str, logger_value, start, end, mode, cards, fetc
     if extra is None and fetch in PREPARE:
         extra, own_label = PREPARE[fetch](model, logger_value)
         label = own_label or label
+    inst = _installation(model, scope)
     req = {"key": cache_key(scope, logger_value, start, end, mode), "fetch": fetch, "scope": scope,
            "station": (model or {}).get("station"), "label": label or scope, "logger": logger_value,
            "start": start, "end": end, "mode": mode, "cards": list(cards),
            "devices": [_device_entry(d) for d in (model or {}).get("devices") or []],
-           "depth_max": installation_depth(model, scope), "extra": None}
+           "depth_max": installation_depth(model, scope), "extra": None,
+           "kind": inst.get("kind"), "dates": [inst.get("commissioned_at"), inst.get("decommissioned_at")]}
     if compare is not None:
         req["compare"] = list(compare)
     return with_extra(req, extra)
@@ -402,10 +440,16 @@ class Loaded:
     changes      the logger changes (join.Joined.changes)
     loggers      the loggers with data (catalogue entries), in order
     shown        (lo, hi) UTC datetimes drawn (Full: the raw window; Daily: the days)
-    home         (lo, hi) what autorange goes back to
+    home         (lo, hi) what autorange goes back to (Full: the raw window it loads)
     period       (lo, hi) the selected period (a zoom stays inside it)
     window       the zoom kept across the switch (lo, hi) or None
-    note         a note for the info line (the one-year limit) or None
+    note         a note for the info line (the one-year limit, the window moved to the
+                 tab's data: ``full_note``) or None
+    axis         Full: (lo, hi) the x range of the figure (``full_window``: a year for
+                 less than a year of data; a kept zoom: the zoom), None: ``shown``
+    home_axis    Full: (lo, hi) the x range autorange goes back to, None: ``home``
+    bounds       Full: (lo, hi) the tab's data within the period (``full_window``'s
+                 overlap; a zoom fetches only inside it), None: the period
     parts        [(prefix or None, DailyResult/RawResult)] for the info line
     daily        joined daily series (Daily: = series; Full: the extra /daily, if fetched) or None
     daily_range  (first, last) dt.date of ``daily``
@@ -433,6 +477,9 @@ class Loaded:
     picks: list = dataclasses.field(default_factory=list)
     comparison: list = dataclasses.field(default_factory=list)
     compare_error: str | None = None
+    axis: tuple | None = None
+    home_axis: tuple | None = None
+    bounds: tuple | None = None
 
     @property
     def figure_mode(self) -> str:
@@ -510,6 +557,124 @@ def _source(req: Request) -> dict:
             "devices": req.devices}
 
 
+# ---- the tab's data range and the Full window (PLAN_v3-trumpet.md T9) ---------------------------
+
+def _day(value) -> dt.date | None:
+    """The UTC day of an API time ("YYYY-MM-DDTHH:MM:SSZ") or date, None if unset or invalid."""
+    try:
+        return dt.date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
+def _later(*days):
+    days = [d for d in days if d is not None]
+    return max(days) if days else None
+
+
+def _earlier(*days):
+    days = [d for d in days if d is not None]
+    return min(days) if days else None
+
+
+def installation_range(req: Request):
+    """(first, last) dt.date of the installation's data for the request's logger choice: over
+    the loggers that recorded it (``installation_loggers``; the selected single logger only),
+    the earliest first and the latest last measurement there (the devices' "firsts"/"lasts",
+    ``api_client.station_model``). A logger without those times: its device-wide first/last,
+    cut to the installation's commissioning/decommissioning dates (request "dates"); a bound
+    still unknown for some logger is None (unbounded). None: no logger recorded the
+    installation (no data at all). (None, None) for a request whose devices carry no
+    "installations" (nothing known)."""
+    if not any(isinstance(d, dict) and "installations" in d for d in req.devices):
+        return None, None
+    loggers = installation_loggers(_source(req))
+    if req.logger:
+        loggers = [d for d in loggers if d.get("value") == req.logger]
+    if not loggers:
+        return None
+    commissioned, decommissioned = (_day(v) for v in (list(req.data.get("dates") or []) + [None, None])[:2])
+    firsts = [_day((lg.get("firsts") or {}).get(req.scope)) or _later(_day(lg.get("first")), commissioned)
+              for lg in loggers]
+    lasts = [_day((lg.get("lasts") or {}).get(req.scope)) or _earlier(_day(lg.get("last")), decommissioned)
+             for lg in loggers]
+    return (None if None in firsts else min(firsts)), (None if None in lasts else max(lasts))
+
+
+def device_range(req: Request):
+    """(first, last) dt.date of the picked device's measurements (its "first"/"last"), a bound
+    None if unknown; (None, None) for a device the request does not list."""
+    extra = req.extra if isinstance(req.extra, dict) else {}
+    device = next((d for d in req.devices if d.get("value") == extra.get("device")), None) or {}
+    return _day(device.get("first")), _day(device.get("last"))
+
+
+def _year_after(day: dt.date) -> dt.date:
+    try:
+        return day.replace(year=day.year + 1)
+    except ValueError:      # 29 February -> 1 March
+        return day.replace(year=day.year + 1, month=3, day=1)
+
+
+@dataclasses.dataclass(frozen=True)
+class FullWindow:
+    """The days of a Full load (``full_window``): ``first``..``last`` fetched, ``axis`` (first,
+    last) the days the x axis spans, ``limited`` v2's one-year cut applied, ``adjusted`` None
+    (v2's window: the last year of the chosen period), "last_year" (the last year of the data
+    in the period) or "short" (less than a year of data in the period)."""
+    first: dt.date
+    last: dt.date
+    axis: tuple
+    limited: bool
+    adjusted: str | None
+
+
+def full_window(start: dt.date, end: dt.date, data_range) -> FullWindow | None:
+    """The Full window of the period start..end for a tab whose data spans ``data_range``
+    ((first, last) dt.date, a bound None: unbounded; None: no data), or None when the two do
+    not overlap (no request). The overlap of the period with the data:
+
+    - a year or more: its last year (v2's ``full_period`` on the overlap); the axis the same;
+    - less: the whole overlap, on an axis one year long from the overlap's first day
+      (the data left-justified: it reads as past data), but not past the period's end (the
+      axis then ends there and starts a year before, at the earliest at the period's start;
+      for an overlap that runs to the period's end this is v2's window).
+
+    ``adjusted`` names the case when the days or the axis differ from v2's window."""
+    if data_range is None:
+        return None
+    lo, hi = _later(start, data_range[0]), _earlier(end, data_range[1])
+    if lo > hi:
+        return None
+    v2_first, v2_last, _ = v2_callbacks.full_period(start, end)
+    year_end = _year_after(lo) - dt.timedelta(days=1)
+    if hi >= year_end:
+        first, last, limited = v2_callbacks.full_period(lo, hi)
+        axis, kind = (first, last), "last_year"
+    else:
+        first, last, limited = lo, hi, False
+        axis_end = min(year_end, end)
+        # min: from 29 February the year back from axis_end starts on 1 March
+        axis, kind = (min(lo, v2_callbacks.full_period(start, axis_end)[0]), axis_end), "short"
+    if (first, last) == (v2_first, v2_last) and tuple(axis) == (v2_first, v2_last):
+        kind = None
+    return FullWindow(first, last, tuple(axis), limited, kind)
+
+
+def full_note(req: Request, window: FullWindow) -> str | None:
+    """The info line's note of a Full window: texts.FULL_LAST_YEAR / FULL_SHORT when the
+    window follows the tab's data, v2's INFO_FULL_LIMIT when only cut to a year, else None."""
+    if window.adjusted:
+        kind = "devices" if req.data.get("fetch") == "devices" else req.data.get("kind")
+        text = texts.FULL_LAST_YEAR if window.adjusted == "last_year" else texts.FULL_SHORT
+        return text.format(place=texts.FULL_PLACES.get(kind, texts.FULL_PLACE_OTHER),
+                           start=window.first.isoformat(), end=window.last.isoformat())
+    return v2_texts.INFO_FULL_LIMIT if window.limited else None
+
+
+RANGES = {"installation": installation_range, "devices": device_range}
+
+
 def fetch_installation(client, req: Request, need_daily: bool) -> Loaded:
     """The ``"installation"`` fetcher (see the module docstring). Raises ApiError (not for the
     extra /daily of Full mode: its error goes into ``daily_error``)."""
@@ -547,19 +712,30 @@ def _load(client, req: Request, need_daily: bool, fetch: str) -> Loaded:
     period = v2_callbacks.day_bounds(start, end)
     revision = uuid.uuid4().hex[:8]
     if req.mode == "full":
+        data_range = RANGES[fetch](req)
+        win = full_window(start, end, data_range)
+        if win is None:             # no data of the tab in the period: no request
+            return Loaded(req=req, mode="full", series={}, changes=[], loggers=[], shown=period, home=period,
+                          period=period, revision=revision)
+        bounds = v2_callbacks.day_bounds(_later(start, data_range[0]), _earlier(end, data_range[1]))
         zoomed = v2_callbacks.zoomed_full(req.window, start, end) if req.window else None
-        if zoomed:                  # the switch keeps the zoom: raw for the window only
-            shown, home, limited = zoomed
-            note = v2_texts.INFO_ZOOM_LIMIT if limited else None
-        else:
-            first, last, limited = v2_callbacks.full_period(start, end)
-            shown = home = v2_callbacks.day_bounds(first, last)
-            note = v2_texts.INFO_FULL_LIMIT if limited else None
+        fetched = v2_callbacks.clip_window(zoomed[0], bounds) if zoomed else None
+        if fetched:                 # the switch keeps the zoom: raw for the window (with data) only
+            back = full_window(start, zoomed[0][1].date(), data_range) or win   # as v2: up to the zoom's end
+            shown, axis = fetched, zoomed[0]
+            home, home_axis = v2_callbacks.day_bounds(back.first, back.last), v2_callbacks.day_bounds(*back.axis)
+            note = v2_texts.INFO_ZOOM_LIMIT if zoomed[2] else None
+        else:                       # no zoom, or one outside the tab's data: the tab's Full window
+            zoomed = None
+            shown = home = v2_callbacks.day_bounds(win.first, win.last)
+            axis = home_axis = v2_callbacks.day_bounds(*win.axis)
+            note = full_note(req, win)
         raw = get(client, "raw", source, *shown)
         joined = _joined(raw, req)
         loaded = Loaded(req=req, mode="full", series=joined.series, changes=joined.changes, loggers=joined.loggers,
-                        shown=shown, home=home, period=period, window=shown if zoomed else None, note=note,
-                        parts=[(v2_texts.INFO_KIND_RAW, raw)], revision=revision)
+                        shown=shown, home=home, period=period, window=axis if zoomed else None, note=note,
+                        parts=[(v2_texts.INFO_KIND_RAW, raw)], revision=revision,
+                        axis=axis, home_axis=home_axis, bounds=bounds)
         if need_daily:
             days = (home[0].date(), home[1].date())
             try:
@@ -910,7 +1086,9 @@ def zoom_view(loaded: Loaded, keys: list, drawn_rows: list, fig) -> dict | None:
             "rows": figures.row_layout(drawn_rows, fig), "range": _iso(loaded.shown), "home": _iso(loaded.home),
             "period": _iso(loaded.period), "note": loaded.note, "window": _iso(loaded.window),
             "heading": what(req, loaded.loggers if req.logger is None else None), "station": req.station,
-            "devices": req.devices, "fetch": req.data.get("fetch"), "extra": req.extra}
+            "devices": req.devices, "fetch": req.data.get("fetch"), "extra": req.extra,
+            "home_axis": _iso(loaded.home_axis) if loaded.home_axis != loaded.home else None,
+            "bounds": _iso(loaded.bounds)}
 
 
 def fetch_window(client, view: dict, window):
@@ -938,17 +1116,30 @@ def _by_key(series: dict) -> dict:
     return out
 
 
+def _pair(pair):
+    if not pair:
+        return None
+    lo, hi = (v2_callbacks.parse_time(t) for t in pair)
+    return (lo, hi) if lo is not None and hi is not None else None
+
+
 def zoom(client, relayout, view):
     """v2.callbacks.zoom for a v3 graph card: None (nothing to do), or {"window", and in Full
-    "range", "patch", "info", "heading"}. Raises ApiError."""
+    "range", "patch", "info", "heading"}. Full: /raw only for the part of the window inside
+    the tab's data (``view["bounds"]``, T9; none outside it: the traces emptied); autorange
+    loads the home window again and, when the load's x axis differs from it (less than a year
+    of data: ``view["home_axis"]``), puts that axis back (each x axis's range, with a new axis
+    ``uirevision`` so Plotly does not keep its autorange). Raises ApiError."""
     if not view or view.get("mode") not in ("daily", "full"):
         return None
     target = v2_callbacks.zoom_target(relayout)
     if target is None:
         return None
+    axis = None
     if target == "overview":
         window = tuple(v2_callbacks.parse_time(t) for t in (view.get("home") or view["range"]))
         zoomed, note = False, view.get("note")
+        axis = _pair(view.get("home_axis"))
     else:
         clipped = v2_callbacks.zoom_window(target, view)
         if clipped is None:
@@ -958,8 +1149,14 @@ def zoom(client, relayout, view):
     out = {"window": _iso(window) if zoomed else None}
     if view["mode"] != "full":
         return out
-    out["range"] = _iso(window)
-    series, parts, names, compared = fetch_window(client, view, window)
+    bounds = _pair(view.get("bounds"))
+    fetched = v2_callbacks.clip_window(window, bounds) if bounds else window
+    out["range"] = _iso(fetched or window)
+    if fetched:
+        series, parts, names, compared = fetch_window(client, view, fetched)
+    else:                   # the window holds none of the tab's data: no request
+        series, parts, names, compared = {}, [], (None if view.get("logger") else []), []
+    shown = fetched or window
     by_key = _by_key(series)
     by_key.update({sel.key: sel for sel in compared})
     patch = Patch()
@@ -968,7 +1165,7 @@ def zoom(client, relayout, view):
         if key is None:
             continue
         sel = by_key.get(key)
-        d = (figures.raw_trace_data(sel, *window) if sel is not None
+        d = (figures.raw_trace_data(sel, *shown) if sel is not None
              else {"x": [], "y": [], "mode": "lines", "bin_seconds": None})
         if d["bin_seconds"] is not None:
             bins.append(d["bin_seconds"])
@@ -979,12 +1176,19 @@ def zoom(client, relayout, view):
     for title, keys, i in view.get("rows") or []:
         row_bins = [bin_of[k] for k in keys if k in bin_of]
         patch["layout"]["annotations"][i]["text"] = figures.row_title(title, "raw", max(row_bins) if row_bins else None)
-    what_ = v2_callbacks._full_what(window[0], window[1], max(bins) if bins else None, zoomed)
+    if axis is not None:        # autorange: back to the load's one-year axis, not to the data
+        revision = uuid.uuid4().hex[:8]
+        for r in range(1, len(view.get("rows") or []) + 1):
+            name = "xaxis" if r == 1 else f"xaxis{r}"
+            patch["layout"][name]["range"] = [figures._plotly_time(t) for t in axis]
+            patch["layout"][name]["autorange"] = False
+            patch["layout"][name]["uirevision"] = revision
+    what_ = v2_callbacks._full_what(shown[0], shown[1], max(bins) if bins else None, zoomed)
     logger.info("v3 zoom %s %s %s..%s: %d request(s), API %.2f s, %d bytes", view["scope"], view.get("logger"),
-                window[0].isoformat(), window[1].isoformat(), sum(len(r.requests) for _, r in parts),
+                shown[0].isoformat(), shown[1].isoformat(), sum(len(r.requests) for _, r in parts),
                 sum(r.wall_seconds for _, r in parts), sum(r.bytes for _, r in parts))
     out.update(patch=patch, info=v2_callbacks.info_parts(what_, parts, note, names),
-               heading=v2_callbacks.heading(view.get("heading"), *window, times=zoomed) if view.get("heading") else None)
+               heading=v2_callbacks.heading(view.get("heading"), *shown, times=zoomed) if view.get("heading") else None)
     return out
 
 

@@ -156,7 +156,7 @@ def overlay(view: dict, selected: list, items: list, picks: list, band: bool, re
     loaded = _parse_pair(base.get("loaded_range"))
     ov = timeseries.comparison_overlay(base, selected, "raw" if full else "daily", band=band,
                                        window=loaded if full else None,
-                                       x_range=None if full else _parse_pair(base.get("x_range")))
+                                       x_range=_parse_pair(base.get("axis" if full else "x_range")))
     if ov is None:
         return None
     if revision:
@@ -181,13 +181,13 @@ def graph_part(loaded: data.Loaded, rows_: list, no_data: str, band: bool) -> di
                 "bin_seconds": None, "picks": list(loaded.picks), "compare": None, "pick": None}
     if loaded.figure_mode == "raw":
         fig, keys, bin_s = timeseries.figure(rows_, "raw", loaded.revision, band=band, window=loaded.shown,
-                                             changes=loaded.changes)
+                                             changes=loaded.changes, x_range=loaded.axis)
     else:
         fig, keys, bin_s = timeseries.figure(rows_, "daily", loaded.revision, band=band, changes=loaded.changes,
                                              x_range=loaded.window)
     view = data.zoom_view(loaded, keys, rows_, fig)
     view["base"] = dict(timeseries.base_geometry(rows_, fig, keys), loaded_range=_iso_pair(loaded.shown),
-                        x_range=_iso_pair(loaded.window))
+                        x_range=_iso_pair(loaded.window), axis=_iso_pair(loaded.axis))
     offered = data.compare_items(loaded.req.data)
     items = [offered[p] for p in loaded.picks if p in offered]
     ov = overlay(view, loaded.comparison, items, loaded.picks, band)

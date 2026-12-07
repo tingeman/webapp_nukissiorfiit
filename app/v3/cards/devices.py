@@ -89,7 +89,7 @@ def store_part(loaded: data.Loaded) -> dict:
                 "bin_seconds": None}
     if loaded.figure_mode == "raw":
         fig, keys, bin_s = lines.figure(panels, "raw", loaded.revision, window=loaded.shown,
-                                        changes=loaded.changes)
+                                        changes=loaded.changes, x_range=loaded.axis)
     else:
         fig, keys, bin_s = lines.figure(panels, "daily", loaded.revision, changes=loaded.changes,
                                         x_range=loaded.window)
