@@ -102,7 +102,7 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 
 ### T9. Full mode window per installation (2026-12-07)
 - Found in dev: NUKI-SIS-M9, All loggers, Full: the window is the last year of the station's period (2025-11-19 to 2026-11-18), but borehole SIS2024-03 has data only 2024-09-16 to 2025-02-11, so its cards show no data.
-- Your decision: Full uses the overlap of the chosen period with the installation's own data range (first/last measurement of its series, from the metadata the page has; commissioning dates only as fallback). If that overlap is a year or more: the last year of it. If shorter: the x axis runs from the overlap's first day to one year later (data left-justified, so it reads as old data), and only the overlap is requested. Daily keeps the chosen period (tabs share the time axis). The info line says when the window was shifted. No extra API requests.
+- Your decision: Full uses the overlap of the chosen period with the installation's own data range (first/last measurement of its series, from the metadata the page has; commissioning dates only as fallback). If that overlap is a year or more: the last year of it. If shorter: the x axis runs from the overlap's first day to one year later (data left-justified, so it reads as old data), but not past the period's end (then the axis ends there and starts a year earlier, at the earliest at the period's start: as implemented, noted in the T4 review), and only the overlap is requested. Daily keeps the chosen period (tabs share the time axis). The info line says when the window was shifted. No extra API requests.
 - Agent: implementer.
 
 ### T5. Release 2026.6.1 (banner and trumpet)

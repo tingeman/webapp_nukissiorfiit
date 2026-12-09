@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-T4 (rest: browser check, README v3 notes, roadmap R16 (d) done), then T5. T9 checked in dev by you 2026-12-09. Approved 2026-12-06. The worktree `../webapp_nukissiorfiit-trumpet` is gone; the branch is checked out in the main checkout (served live by the dev container).
+T5 (release 2026.6.1), after your go-ahead and your call on the band label overlap (Open questions). T4 done 2026-12-09. Approved 2026-12-06. The worktree `../webapp_nukissiorfiit-trumpet` is gone; the branch is checked out in the main checkout (served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)
@@ -14,10 +14,14 @@ T4 (rest: browser check, README v3 notes, roadmap R16 (d) done), then T5. T9 che
 - T7 2026-12-06: v3 profile axis titles in [], positive depths (reversed axis, the v3 draw flips the sign of y from v2's profile.js, labels "0.10 m" in hover, table positive); v2 unchanged; 467 unit tests
 - T8 2026-12-06: `app/v3/plots/style.py` PlotStyle (height, aspect, margins, tick/title/legend fonts), PROFILE_STYLE and TRUMPET_STYLE from one base, SCALE 0.75 (450 x 562 px), fonts unchanged; profile.js reads draw.depth_sign (v2 unchanged); tests/run.sh fix (here-string over 64 KB hung in Git Bash); unit 474, full suite 490
 - T9 2026-12-07: Full window per installation (overlap of the period with the installation's data range from station_model firsts/lasts; >= 1 year: its last year; < 1 year: only the overlap requested, axis one year from its first day, capped at the period end; none: no request); also the Recording devices tab (device range); zoom clipped to the data; a kept zoom without data is dropped; Daily unchanged; unit 499, full suite 515. Checked in dev by you 2026-12-09 (M9/SIS2024-03 short window, mouse zoom and autoscale back to the one-year axis, long-record tab, kept zoom across Daily/Full, Recording devices); the no-overlap case could not be set up in dev (the period picker allows only dates within the data range), covered by unit tests only
+- T4 2026-12-09: independent review of T6-T9 (`ccad767..9abe905`): nothing important, minor points in the notes; headless Edge on the dev app (real dev backend) at 1500 and 1000 px: v3 loads, side by side / stacked as designed; README v3 notes; roadmap R16 (d) done; plan T9 text matches the axis rule as built; image rebuilt, full suite 515 passed
 
 ## Open questions
+- The year band's label ("2026–2027") overlaps the logger-change label at the top of the borehole time series (NUKI-SIS-M6, All loggers, Daily; seen in the T4 screenshot). Fix before 2026.6.1, or release and put it on the roadmap?
 
 ## Notes for the next session
+- T4 review, minor (not fixed): (1) Full's end and zoom bounds are capped by the metadata's `last_measurement_time` (cached 10 min): if monitoring_db updates that field later than the data, Full leaves out the newest days; check how promptly it is updated; (2) an overlap of exactly 2024-02-29 to 2025-02-28 takes the "last year" path and drops its first day (harmless, untested); (3) no test runs the JS copies of DEPTH_FN, LABEL_FN, STEP_FN, DISABLED_FN (Python references only). Seen in the T4 screenshot: the trumpet defaults to the latest year even when it is incomplete (2026–2027, 22–34 %); as designed in T2.
+- README "not linked from the main page" becomes wrong once the banner commit (`agent-fixes` `85607f1`) is merged in T5: fix it then.
 - T1 notes: the trumpet also loads after a failed tab load (it only needs a logger); a retry after an error comes on the next revisit, tab load or pick; each mast change makes one no-op loader call per borehole tab (no API request); the info line now says "daily, for the profile". Not checked in a browser yet (T4).
 - T2 notes: year and mode are kept in a view store outside the tab content (trumpet.view_id) and survive picks and revisits; a new load resets the year to the default and keeps the mode. One flaky run of `v2_page` warm-up (max_in_flight 2 != 1), passed on rerun: timing-dependent, not touched by this work. Not in a browser yet: slider marks style, single-year slider, sizes (T4).
 - T3 notes: pre-existing (also before T3): a programmatic Plotly.relayout zoom in Full mode snaps back to the loaded window once the refetch lands; check a real mouse zoom. Not seen visually: the band label next to the logger-change labels at the top. The stub fixture has one year only.

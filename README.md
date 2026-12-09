@@ -142,6 +142,15 @@ Served at `/app/nuki/v3/`. It is not linked from the main page, which stays unch
 - **One tab per installation** of the station, below the controls. Boreholes get the ground
   temperature time series, the profile with a day slider and the annual trumpet plot; masts and
   other kinds get line plots of every series.
+- **Profile and trumpet** sit side by side on wide screens (stacked when narrow), with aligned
+  depth axes. The trumpet loads the installation's whole daily record once per logger choice,
+  after the tab has loaded: a slider picks the hydrological year (1 August to 31 July;
+  incomplete years greyed, with their coverage in the info line), a switch picks daily means or
+  daily extremes, and the chosen year shows as a grey band in the time series. "Show values"
+  folds out the numbers under each plot.
+- **Full per tab:** Full shows the last year of the tab's own data in the chosen period. If the
+  tab has less than a year there, it loads only those days on a one-year axis starting at the
+  first day (the info line says so). Daily shows the whole period on every tab.
 - **Recording devices tab:** a device picker, the health sensors and the sensors without an
   installation.
 - **Compare with…:** the time series cards have a picker that adds a linked row with one or two
@@ -150,7 +159,8 @@ Served at `/app/nuki/v3/`. It is not linked from the main page, which stays unch
 
 Code: `app/v3/` (`plots/`: pure figure builders, with the plot sizes and font sizes in
 `plots/style.py`; `cards/`: card components, interface in `app/v3/cards/__init__.py`). It reuses the v2 modules by import; data access stays in
-`app/v2/api_client.py`. Plan: `docs/archive/PLAN_v3-layout_COMPLETE.md`.
+`app/v2/api_client.py`. Plans: `docs/archive/PLAN_v3-layout_COMPLETE.md`,
+`docs/plan/PLAN_v3-trumpet.md`.
 
 ## Third-party files
 
