@@ -107,7 +107,7 @@ holds the banner change `85607f1`, so both ship together as 2026.6.1).
 
 ### T5. Release 2026.6.1 (banner and trumpet)
 - Fast-forward `develop/main`, full suite, tag `2026.6.1`, `build_image.sh`, publish if the share is reachable, pin in
-  dtu_sus_web_server `releases.yml` (replacing the unpublished 2026.6), update `USER_STEPS_release-2026-6.md` to 2026.6.1.
+  dtu_sus_web_server `releases.yml` (replacing the unpublished 2026.6), update `USER_STEPS_release-2026-6.md` to 2026.6.1 (now `USER_STEPS_release-2026-6-1.md`).
 - Agent: orchestrator; then your steps (publish if needed, push, deploy, checks).
 
 ## Out of scope

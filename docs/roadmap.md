@@ -6,8 +6,8 @@ Planned work for the app. Each item says where it came from.
 
 | Plan | Items | State |
 |---|---|---|
-| v3 trumpet as in the TSP app ([PLAN](plan/PLAN_v3-trumpet.md), [STATUS](plan/STATUS_v3-trumpet.md)) | R16 (d) | Approved 2026-12-06, in progress |
-| Release 2026.6 ([your steps](plan/USER_STEPS_release-2026-6.md)) | R13 (v3 at `/app/nuki/v3/`), R3, R9, R12 | Tagged and built 2026-12-05, not published; replaced by 2026.6.1 (banner and trumpet, PLAN_v3-trumpet T5) |
+| v3 trumpet as in the TSP app ([PLAN](plan/PLAN_v3-trumpet.md), [STATUS](plan/STATUS_v3-trumpet.md)) | R16 (d) | T1-T9 done; in release 2026.6.1 |
+| Release 2026.6.1 ([your steps](plan/USER_STEPS_release-2026-6-1.md)) | R13 (v3 at `/app/nuki/v3/`), R16 (d), R3, R9, R12, banner on both pages | Tagged, built (515/515) and pinned 2026-12-09; publishing to finish (your step 1b); not pushed or deployed; after monitoring_db 2026.10.1. Replaces 2026.6 (never published) |
 
 The cleanup (R3, R9, R12) and the v3 page (R13) go out with 2026.6. Open: R4, R6, R7, R8, R10, R11, R14 (v3 side), R15, R16, R17.
 
