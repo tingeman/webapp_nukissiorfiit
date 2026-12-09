@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-Your look at T9 in dev (NUKI-SIS-M9, SIS2024-03, Full); then docs, T5. Approved 2026-12-06; T5 (release) only after you have tried it in dev. Work happens in the worktree `../webapp_nukissiorfiit-trumpet` (the user's checkout is served live by the dev container).
+T4 (rest: browser check, README v3 notes, roadmap R16 (d) done), then T5. T9 checked in dev by you 2026-12-09. Approved 2026-12-06. The worktree `../webapp_nukissiorfiit-trumpet` is gone; the branch is checked out in the main checkout (served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)
@@ -13,7 +13,7 @@ Your look at T9 in dev (NUKI-SIS-M9, SIS2024-03, Full); then docs, T5. Approved 
 - T6 2026-12-06: plot boxes aligned side by side (fixed slider-row height, margins t70/b20, common depth range from the station model, ×1.05), profile day steps −30 d ‹ › +30 d, info lines and button rows below the plots, trumpet info line with its data (installation · loggers, joined by depth · record days · year, mode, coverage); 465 unit tests, full suite 481; headless Edge: boxes equal at 1500 and 1250 px
 - T7 2026-12-06: v3 profile axis titles in [], positive depths (reversed axis, the v3 draw flips the sign of y from v2's profile.js, labels "0.10 m" in hover, table positive); v2 unchanged; 467 unit tests
 - T8 2026-12-06: `app/v3/plots/style.py` PlotStyle (height, aspect, margins, tick/title/legend fonts), PROFILE_STYLE and TRUMPET_STYLE from one base, SCALE 0.75 (450 x 562 px), fonts unchanged; profile.js reads draw.depth_sign (v2 unchanged); tests/run.sh fix (here-string over 64 KB hung in Git Bash); unit 474, full suite 490
-- T9 2026-12-07: Full window per installation (overlap of the period with the installation's data range from station_model firsts/lasts; >= 1 year: its last year; < 1 year: only the overlap requested, axis one year from its first day, capped at the period end; none: no request); also the Recording devices tab (device range); zoom clipped to the data; a kept zoom without data is dropped; Daily unchanged; unit 499, full suite 515. Not in a browser: autorange back to the one-year axis
+- T9 2026-12-07: Full window per installation (overlap of the period with the installation's data range from station_model firsts/lasts; >= 1 year: its last year; < 1 year: only the overlap requested, axis one year from its first day, capped at the period end; none: no request); also the Recording devices tab (device range); zoom clipped to the data; a kept zoom without data is dropped; Daily unchanged; unit 499, full suite 515. Checked in dev by you 2026-12-09 (M9/SIS2024-03 short window, mouse zoom and autoscale back to the one-year axis, long-record tab, kept zoom across Daily/Full, Recording devices); the no-overlap case could not be set up in dev (the period picker allows only dates within the data range), covered by unit tests only
 
 ## Open questions
 
