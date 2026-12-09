@@ -584,11 +584,12 @@ BAND_FN = """function trumpetBand(year, lo, hi, y0) {
   if (x0 >= x1) { return null; }
   var shape = Object.assign({}, %(shape)s, {x0: x0, x1: x1, y0: y0, name: %(name)s});
   var label = Object.assign({}, %(label)s, {text: y + "\\u2013" + (y + 1), x: (y + 1) + "-02-01",
-                                            name: %(label_name)s});
+                                            name: %(label_name)s}, %(inside)s);
   if (x0 !== start || x1 !== end) { label.x = x1; label.xanchor = "right"; }
   return [shape, label];
 }""" % {"shape": json.dumps(_BAND_SHAPE), "label": json.dumps(_BAND_LABEL),
-        "name": json.dumps(tr.BAND_NAME), "label_name": json.dumps(tr.BAND_LABEL_NAME)}
+        "name": json.dumps(tr.BAND_NAME), "label_name": json.dumps(tr.BAND_LABEL_NAME),
+        "inside": json.dumps(tr.BAND_LABEL_INSIDE)}
 
 
 def register(app, page) -> None:

@@ -32,7 +32,7 @@ as the borehole time series card draws it (v3/cards/gt_timeseries.py, ``marks``)
 the x extent of the figure's data (``lo``, ``hi``), so that an autoranged x axis does not
 widen to the band (Plotly counts shapes and annotations in the autorange; webapp_grl_tsp's
 figure has a fixed range), from ``y0`` (paper: the bottom of the ground temperature rows) to
-the top. Data reaching the year's last day (31 July, 00:00 or later: a daily value sits at
+the top, its label inside the band just below the top edge (``BAND_LABEL_INSIDE``). Data reaching the year's last day (31 July, 00:00 or later: a daily value sits at
 00:00 of its day) reach the year's end: the band then ends on 1 August, as a whole year's
 (the axis widens by less than a day). Its browser twin is ``v3.cards.trumpet.BAND_FN``.
 
@@ -131,6 +131,9 @@ def year_band(year: int | None) -> tuple[dict, dict]:
 
 BAND_NAME = "trumpet-year"              # the band's shape in the borehole time series
 BAND_LABEL_NAME = "trumpet-year-label"  # its label (annotation)
+# the label sits inside the band, just below the plot's top edge (year_band puts it above the
+# edge, where it collides with the logger-change labels of the time series)
+BAND_LABEL_INSIDE = {"yanchor": "top", "yshift": -2}
 
 
 def time_text(value) -> str:
@@ -160,7 +163,7 @@ def time_band(year, lo: str | None, hi: str | None, y0: float = 0.0) -> tuple[di
     if x0 >= x1:
         return None
     shape = dict(shape, x0=x0, x1=x1, y0=y0, name=BAND_NAME)
-    label = dict(label, name=BAND_LABEL_NAME)
+    label = dict(label, name=BAND_LABEL_NAME, **BAND_LABEL_INSIDE)
     if (x0, x1) != (start, end):
         label.update(x=x1, xanchor="right")
     return shape, label

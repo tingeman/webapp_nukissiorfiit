@@ -652,17 +652,19 @@ class BandTest(TrumpetCase):
         tsp_shape, tsp_label = tr.year_band(2023)
         self.assertEqual(shape, dict(tsp_shape, x0="2023-08-01 00:00:00", x1="2024-08-01 00:00:00", y0=0.25,
                                      name=tr.BAND_NAME))
-        self.assertEqual(label, dict(tsp_label, name=tr.BAND_LABEL_NAME))
+        self.assertEqual(label, dict(tsp_label, name=tr.BAND_LABEL_NAME, **tr.BAND_LABEL_INSIDE))
         self.assertEqual((shape["fillcolor"], shape["y1"], shape["yref"], shape["layer"]),
                          (tr.ACCENT_BAND, 1, "paper", "below"))
-        self.assertEqual((label["text"], label["x"], label["y"], label["yanchor"]), ("2023–2024", "2024-02-01", 1, "bottom"))
+        # inside the band, below the top edge (not above it, where the logger-change labels are)
+        self.assertEqual((label["text"], label["x"], label["y"], label["yanchor"], label["yshift"]),
+                         ("2023–2024", "2024-02-01", 1, "top", -2))
         shape, label = tr.time_band(2023, "2023-10-14 00:00:00", "2024-03-10 12:00:00")
         self.assertEqual((shape["x0"], shape["x1"], shape["y0"]), ("2023-10-14 00:00:00", "2024-03-10 12:00:00", 0.0))
         self.assertEqual((label["x"], label["xanchor"]), ("2024-03-10 12:00:00", "right"))
         # data to the year's last day (a daily value sits at 00:00): a whole year, labelled as such
         shape, label = tr.time_band(2023, "2023-08-01 00:00:00", "2024-07-31 00:00:00")
         self.assertEqual((shape["x0"], shape["x1"]), ("2023-08-01 00:00:00", "2024-08-01 00:00:00"))
-        self.assertEqual(label, dict(tsp_label, name=tr.BAND_LABEL_NAME))
+        self.assertEqual(label, dict(tsp_label, name=tr.BAND_LABEL_NAME, **tr.BAND_LABEL_INSIDE))
         shape, label = tr.time_band(2023, "2023-10-14 00:00:00", "2024-07-31 18:00:00")
         self.assertEqual((shape["x0"], shape["x1"], label["x"]), ("2023-10-14 00:00:00", "2024-08-01 00:00:00",
                                                                  "2024-08-01 00:00:00"))
