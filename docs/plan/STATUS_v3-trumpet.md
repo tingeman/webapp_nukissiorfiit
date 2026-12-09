@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-Your steps: monitoring_db 2026.10.1 (its USER_STEPS, from step 1 push), then webapp_nuki 2026.6.1 ([USER_STEPS_release-2026-6-1.md](USER_STEPS_release-2026-6-1.md), from step 1b publish). Then archive this plan. T4 done 2026-12-09. Approved 2026-12-06. The worktree `../webapp_nukissiorfiit-trumpet` is gone; the branch is checked out in the main checkout (served live by the dev container).
+Your steps: monitoring_db 2026.10.1 (its USER_STEPS, from step 1 push), then webapp_nuki 2026.6.1 ([USER_STEPS_release-2026-6-1.md](USER_STEPS_release-2026-6-1.md), from step 2 push and deploy; 1b publish done 2026-12-09, hash checked on the share). Then archive this plan. T4 done 2026-12-09. Approved 2026-12-06. The worktree `../webapp_nukissiorfiit-trumpet` is gone; the branch is checked out in the main checkout (served live by the dev container).
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)

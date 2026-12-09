@@ -25,7 +25,8 @@ Nothing is pushed or deployed.
 
 ## 1b. Publish the bundle
 
-- [ ] Done
+- [x] Done 2026-12-09 by the orchestrator (second try): the incomplete tarball deleted, the three files copied,
+  the tarball's sha256 on the share checked (e5a00bb6…1cc0d). The commands below are kept for reference.
 
 The orchestrator's copy to the share was stopped part way (the workstation ran low on memory): the share holds
 the manifest and a tarball of full size but with the interruption time (23:26, not 22:50), so most likely
