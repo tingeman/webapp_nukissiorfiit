@@ -136,7 +136,8 @@ Module map of `app/v2/`:
 
 ## v3 page (under construction)
 
-Served at `/app/nuki/v3/`. It is not linked from the main page, which stays unchanged.
+Served at `/app/nuki/v3/`, with `noindex`. Both pages carry an under-construction banner that
+links to the other layout ("Try the V3 layout" / "Try the V2 layout"); the main page stays v2.
 
 - **Controls:** the same as the main page (mast, logger, period, Daily / Full).
 - **One tab per installation** of the station, below the controls. Boreholes get the ground
