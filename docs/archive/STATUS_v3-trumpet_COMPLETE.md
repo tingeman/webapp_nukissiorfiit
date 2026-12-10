@@ -1,9 +1,9 @@
 # Status: v3 trumpet card as in the TSP app
 
-Plan: [PLAN_v3-trumpet.md](PLAN_v3-trumpet.md). Branch: `agent-v3-trumpet`.
+Plan: [PLAN_v3-trumpet_COMPLETE.md](PLAN_v3-trumpet_COMPLETE.md). Branch: `agent-v3-trumpet`.
 
 ## Now
-Your steps: monitoring_db 2026.10.1 (its USER_STEPS, from step 1 push), then webapp_nuki 2026.6.1 ([USER_STEPS_release-2026-6-1.md](USER_STEPS_release-2026-6-1.md), from step 2 push and deploy; 1b publish done 2026-12-09, hash checked on the share). Then archive this plan. T4 done 2026-12-09. Approved 2026-12-06. The worktree `../webapp_nukissiorfiit-trumpet` is gone; the branch is checked out in the main checkout (served live by the dev container).
+Complete 2026-12-10: webapp_nuki 2026.6.1 deployed on web01 and checked (commands and browser), after monitoring_db 2026.10.1 on data02 (data02 patched to kernel 7.0.0-48; web01 had nothing to patch). Your steps: [USER_STEPS_release-2026-6-1_COMPLETE.md](USER_STEPS_release-2026-6-1_COMPLETE.md). Deferred items: roadmap R17 (settings dialog), R18 (follow-ups from the T4 review). Approved 2026-12-06.
 
 ## Done
 - T1 2026-12-06: the trumpet loads its own /daily (installation=, whole record, logger choice) after the tab's load, through a clientside gate (the tab store is never uploaded) and stores outside the tab content; all years with data; 435 unit tests (commit below)
@@ -16,6 +16,7 @@ Your steps: monitoring_db 2026.10.1 (its USER_STEPS, from step 1 push), then web
 - T9 2026-12-07: Full window per installation (overlap of the period with the installation's data range from station_model firsts/lasts; >= 1 year: its last year; < 1 year: only the overlap requested, axis one year from its first day, capped at the period end; none: no request); also the Recording devices tab (device range); zoom clipped to the data; a kept zoom without data is dropped; Daily unchanged; unit 499, full suite 515. Checked in dev by you 2026-12-09 (M9/SIS2024-03 short window, mouse zoom and autoscale back to the one-year axis, long-record tab, kept zoom across Daily/Full, Recording devices); the no-overlap case could not be set up in dev (the period picker allows only dates within the data range), covered by unit tests only
 - T4 2026-12-09: independent review of T6-T9 (`ccad767..9abe905`): nothing important, minor points in the notes; headless Edge on the dev app (real dev backend) at 1500 and 1000 px: v3 loads, side by side / stacked as designed; README v3 notes; roadmap R16 (d) done; plan T9 text matches the axis rule as built; image rebuilt, full suite 515 passed
 - T5 2026-12-09: banner already in the branch (its base); README: v3 linked from both banners (`04a7d92`); develop/main ff to `04a7d92`, tag `2026.6.1`, build_image.sh 515/515 (tarball_sha256 e5a00bb6…1cc0d), pinned in dtu_sus_web_server `deecac0`; user steps renamed to USER_STEPS_release-2026-6-1.md. Publishing not finished (copy stopped by low memory; step 1b). monitoring_db 2026.10.1 bundle published and checked on the share (its `e050d88`); pushes failed here (no GitHub SSH key in this shell): yours
+- Deploy 2026-12-10: the first playbook run failed at the post-check "InfluxDB health" (it read `settings.influxdb_url`, removed with R3 in 2026.6: a deploy-side change the plan missed); the new version was already live and passed the public checks; the check removed in dtu_sus_web_server `13dd886`; your step 3 checks (commands and browser) passed
 - T4 fix 2026-12-09 (your call): the year band's label overlapped the logger-change label above the time series; now inside the band just below the top edge (`BAND_LABEL_INSIDE`, Python and the browser copy); unit 499; checked in the dev app (headless Edge)
 
 ## Open questions

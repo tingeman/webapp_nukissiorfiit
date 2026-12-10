@@ -161,7 +161,7 @@ links to the other layout ("Try the V3 layout" / "Try the V2 layout"); the main 
 Code: `app/v3/` (`plots/`: pure figure builders, with the plot sizes and font sizes in
 `plots/style.py`; `cards/`: card components, interface in `app/v3/cards/__init__.py`). It reuses the v2 modules by import; data access stays in
 `app/v2/api_client.py`. Plans: `docs/archive/PLAN_v3-layout_COMPLETE.md`,
-`docs/plan/PLAN_v3-trumpet.md`.
+`docs/archive/PLAN_v3-trumpet_COMPLETE.md`.
 
 ## Third-party files
 

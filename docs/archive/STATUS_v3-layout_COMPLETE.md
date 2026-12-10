@@ -3,7 +3,7 @@
 Plan: [PLAN_v3-layout_COMPLETE.md](PLAN_v3-layout_COMPLETE.md). Branch: `agent-v3-layout`.
 
 ## Now
-Complete 2026-12-05. T11 done: you tried v3 on the dev backend (Full mode fast after the R14 workaround). Released in 2026.6 at `/app/nuki/v3/`, unlinked, `noindex`; 2026.6 was never deployed, replaced by 2026.6.1 (your steps: [USER_STEPS_release-2026-6-1.md](../plan/USER_STEPS_release-2026-6-1.md)). Deferred items: roadmap R14 (v3 side), R15, R16.
+Complete 2026-12-05. T11 done: you tried v3 on the dev backend (Full mode fast after the R14 workaround). Released in 2026.6 at `/app/nuki/v3/`, unlinked, `noindex`; 2026.6 was never deployed, replaced by 2026.6.1 (your steps: [USER_STEPS_release-2026-6-1.md](USER_STEPS_release-2026-6-1_COMPLETE.md)). Deferred items: roadmap R14 (v3 side), R15, R16.
 
 ## Done
 - T1 2026-12-05: fixtures and fake API with installations, roles, installation selector, filters (`ac38d7c`)

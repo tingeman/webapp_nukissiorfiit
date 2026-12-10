@@ -1,8 +1,8 @@
 # Your steps: deploy webapp_nuki 2026.6.1 (v3 page with the trumpet card, banner, cleanup)
 
-Roadmap: R13 (v3, [archive/PLAN_v3-layout_COMPLETE.md](../archive/PLAN_v3-layout_COMPLETE.md)), R16 (d) and the
-trumpet card ([PLAN_v3-trumpet.md](PLAN_v3-trumpet.md)), R3, R9, R12 (cleanup,
-[archive/PLAN_cleanup_COMPLETE.md](../archive/PLAN_cleanup_COMPLETE.md)). 2026.6.1 replaces 2026.6 (tagged and
+Roadmap: R13 (v3, [archive/PLAN_v3-layout_COMPLETE.md](PLAN_v3-layout_COMPLETE.md)), R16 (d) and the
+trumpet card ([PLAN_v3-trumpet_COMPLETE.md](PLAN_v3-trumpet_COMPLETE.md)), R3, R9, R12 (cleanup,
+[archive/PLAN_cleanup_COMPLETE.md](PLAN_cleanup_COMPLETE.md)). 2026.6.1 replaces 2026.6 (tagged and
 built 2026-12-05, never published or deployed; the tag stays). Every command block starts with a comment saying
 where it runs.
 
@@ -147,7 +147,8 @@ database).
 
 ## 3. Checks
 
-- [ ] Done
+- [x] Done 2026-12-10: v2 200, v3 200, 301 to `/app/nuki/v3/`, noindex 1; browser checks passed. Remaining:
+  the `main` fast-forward below (yours).
 
 ```bash
 # Workstation (inside DTU or VPN), Git Bash or WSL
