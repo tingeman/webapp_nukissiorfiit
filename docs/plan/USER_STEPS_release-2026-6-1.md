@@ -50,8 +50,9 @@ Three files must be listed at the end (manifest, tarball, `.sha256`), and the ha
 
 - [ ] Done
 
-data02 had a new kernel waiting (`linux-image-7.0.0-48`) that unattended-upgrades does not install (new
-packages); web01 most likely has the same. Patch before the deploy, so that the deploy's checks run on the
+data02 (Ubuntu 26.04) had a new kernel waiting (`linux-image-7.0.0-48`) that unattended-upgrades does not
+install (new packages). web01 runs Ubuntu 24.04 LTS (kernel series 6.8.0-x): it may have a new 6.8 kernel
+waiting in the same way. Patch before the deploy, so that the deploy's checks run on the
 patched host. A reboot takes every web app on web01 down for a few minutes: pick a quiet moment. Note:
 `-e reboot=true` reboots **unconditionally**, so run without it first and reboot only if the playbook says so.
 
@@ -94,8 +95,10 @@ d) Check:
 
 ```bash
 # Server web01 (ssh tingeman@10.61.64.65)
-uname -r                                     # the new kernel, e.g. 7.0.0-48-generic
+uname -r                                     # the running kernel (24.04: 6.8.0-x-generic)
+ls /boot/vmlinuz-* | sort -V | tail -1       # the newest installed: must be the running one
 ls /var/run/reboot-required 2>/dev/null || echo "no reboot pending"
+apt-get -s dist-upgrade 2>&1 | grep -E '^[0-9]+ upgraded'
 ```
 
 ```bash
@@ -103,7 +106,9 @@ ls /var/run/reboot-required 2>/dev/null || echo "no reboot pending"
 curl -s -o /dev/null -w 'nuki %{http_code}\n' https://arctic.sustain.dtu.dk/app/nuki/
 ```
 
-Expect the new kernel, `no reboot pending` and `nuki 200` (still 2026.5).
+Expect the running kernel to be the newest installed, `no reboot pending`, `0 upgraded` (phased updates may
+still show as not upgraded: fine) and `nuki 200` (still 2026.5). 2026-12-10, before patching: kernel
+6.8.0-155-generic, no reboot pending.
 
 ## 2. Push, check the bundle on the host, deploy
 
