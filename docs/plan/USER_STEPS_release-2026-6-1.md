@@ -48,7 +48,8 @@ Three files must be listed at the end (manifest, tarball, `.sha256`), and the ha
 
 ## 1c. Patch web01, and reboot if needed
 
-- [ ] Done
+- [x] Done 2026-12-10, nothing to do: running kernel 6.8.0-155-generic = newest installed, no reboot pending,
+  `0 upgraded, 0 newly installed`
 
 data02 (Ubuntu 26.04) had a new kernel waiting (`linux-image-7.0.0-48`) that unattended-upgrades does not
 install (new packages). web01 runs Ubuntu 24.04 LTS (kernel series 6.8.0-x): it may have a new 6.8 kernel
