@@ -12,8 +12,8 @@ in the time series, means / extremes), Full window per installation; banner back
 prefix, healthcheck and env variables are unchanged, so dtu_sus_web_server changes only the pin in
 `releases.yml`. A stale `INFLUXDB_*` in the production env file is ignored (settings ignore unknown keys).
 
-**Order: deploy monitoring_db 2026.10.1 first** (its `docs/plan/USER_STEPS_release-2026-10-1.md`; bundle
-published 2026-12-09). v3 works without it, but its Full mode and the trumpet's loads are much slower.
+**Order: deploy monitoring_db 2026.10.1 first** (its `docs/plan/USER_STEPS_release-2026-10-1.md`). Done
+2026-12-10: deployed and checked, data02 patched to kernel 7.0.0-48-generic.
 
 ## 1. Tag, build, publish and pin (orchestrator)
 
@@ -46,7 +46,66 @@ robocopy $src $dst 'webapp_nuki-2026.6.1.*' /Z /XC /XN /XO
 
 Three files must be listed at the end (manifest, tarball, `.sha256`), and the hash must match.
 
-## 2. Push, check the bundle on the host, deploy (after monitoring_db 2026.10.1 is deployed)
+## 1c. Patch web01, and reboot if needed
+
+- [ ] Done
+
+data02 had a new kernel waiting (`linux-image-7.0.0-48`) that unattended-upgrades does not install (new
+packages); web01 most likely has the same. Patch before the deploy, so that the deploy's checks run on the
+patched host. A reboot takes every web app on web01 down for a few minutes: pick a quiet moment. Note:
+`-e reboot=true` reboots **unconditionally**, so run without it first and reboot only if the playbook says so.
+
+a) See what is waiting (read-only):
+
+```bash
+# Server web01 (ssh tingeman@10.61.64.65)
+uname -r
+apt-get -s dist-upgrade 2>&1 | grep -i -E -A3 'phasing|kept back|NEW packages|will be REMOVED'
+ls /var/run/reboot-required 2>/dev/null && cat /var/run/reboot-required.pkgs
+```
+
+If the simulation lists nothing and there is no `reboot-required`: skip to step 2.
+
+b) Patch (no reboot):
+
+```bash
+# WSL (workstation), in the dtu_sus_web_server repository, on develop/main
+cd /mnt/c/thin/02_Code/docker_projects/dtu_sus_web_server/ansible
+ansible-playbook -kK -i hosts playbook_patch_host.yml
+```
+
+Expect `failed=0`. Read two lines of the output: "Report reboot status" (`Reboot required.` with the packages, or
+`No reboot required.`) and "Report containers that are not running" (`All containers are running.`). If
+`docker-ce` was upgraded, the Docker daemon restarted its containers: that line shows whether they all came back.
+
+c) Only if it said `Reboot required.`:
+
+```bash
+# WSL (workstation), same directory
+ansible-playbook -kK -i hosts playbook_patch_host.yml -e reboot=true
+```
+
+The upgrade part is a no-op now; the host reboots (up to 15 min allowed), then the playbook checks that every
+CIFS mount in `/etc/fstab` (including `/mnt/arctic_releases`, used in step 2) is mounted and that every
+container that ran before is running again. Expect `failed=0` and "Reboot complete. CIFS mounts: … Containers
+running again: …". If it fails, it lists the missing containers: stop and tell the orchestrator.
+
+d) Check:
+
+```bash
+# Server web01 (ssh tingeman@10.61.64.65)
+uname -r                                     # the new kernel, e.g. 7.0.0-48-generic
+ls /var/run/reboot-required 2>/dev/null || echo "no reboot pending"
+```
+
+```bash
+# Workstation (inside DTU or VPN), Git Bash or WSL
+curl -s -o /dev/null -w 'nuki %{http_code}\n' https://arctic.sustain.dtu.dk/app/nuki/
+```
+
+Expect the new kernel, `no reboot pending` and `nuki 200` (still 2026.5).
+
+## 2. Push, check the bundle on the host, deploy
 
 - [ ] Done
 
