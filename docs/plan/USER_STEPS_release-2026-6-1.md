@@ -113,7 +113,12 @@ still show as not upgraded: fine) and `nuki 200` (still 2026.5). 2026-12-10, bef
 
 ## 2. Push, check the bundle on the host, deploy
 
-- [ ] Done
+- [ ] Done. 2026-12-10: hash on web01 checked (e5a00bb6…1cc0d). First playbook run: 2026.6.1 started and
+  healthy, monitoring_db post-check passed, then `failed=1` at the post-check "InfluxDB health" (it read
+  `settings.influxdb_url`, removed with the cleanup R3; a deploy-side change missed in the plan). The public
+  checks of step 3 passed right after (v2 200, v3 200, 301, noindex 1). The check is removed in
+  dtu_sus_web_server `13dd886`: push it and run the playbook again (it restarts the container: a few seconds
+  of 503), expect `failed=0`.
 
 ```powershell
 # PowerShell (workstation)
